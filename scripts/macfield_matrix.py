@@ -11,10 +11,7 @@ def rows() -> list[dict]:
 
 
 def coverage() -> list[dict]:
-    return _coverage(rows())
-
-
-def _coverage(cases: list[dict]) -> list[dict]:
+    cases = rows()
     result = []
     for generation in range(10, 15):
         ids = [row["id"] for row in cases if row["generation"] == generation]
@@ -44,16 +41,15 @@ def match(cpu: str, gpus: list[str], os_major: int, build: str = "") -> dict:
     matrix = rows()
     cases = [row for row in matrix if row["cpu"].upper() == sku]
     if not cases:
-        if any(row["generation"] == generation and row["status"] == "untested"
-               for row in _coverage(matrix)):
-            result["sampleRequest"] = dict(
-                reason="generation-untested",
-                fields=["model", "cpu", "gpus", "osBuild", "connector", "duration",
-                        "observedResult", "untestedItems"],
-                guidance="CONTRIBUTING.md",
-                existingObservationsOnly=True,
-                redactedExcerptOnly=True,
-            )
+        known_generation = any(row["generation"] == generation for row in matrix)
+        result["sampleRequest"] = dict(
+            reason="cpu-untested" if known_generation else "generation-untested",
+            fields=["model", "cpu", "gpus", "osBuild", "connector", "duration",
+                    "observedResult", "untestedItems"],
+            guidance="CONTRIBUTING.md",
+            existingObservationsOnly=True,
+            redactedExcerptOnly=True,
+        )
         return result
     result["family"] = cases[0]["family"]
     devices = [gpu.strip().lower() for gpu in gpus]

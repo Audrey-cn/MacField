@@ -53,7 +53,8 @@ class MatrixTests(unittest.TestCase):
                          "conflict")
 
     def test_unknown_models(self):
-        for cpu, generation in (("i7-1065G7", 10), ("i5-12600K", 12),
+        for cpu, generation in (("i7-1065G7", 10), ("i7-1165G7", 11), ("i5-12600K", 12),
+                                ("i5-13600K", 13),
                                 ("i9-14900KS", 14), ("unknown-private", None)):
             result = match(cpu, ["8086:3ea5"], 15, "24G84")
             self.assertEqual(result["generation"], generation)
@@ -61,9 +62,9 @@ class MatrixTests(unittest.TestCase):
             self.assertIsNone(result["id"])
             self.assertIsNone(result["guide"])
             self.assertNotIn(cpu, str(result))
-            if generation in (12, 14):
+            if generation is not None:
                 request = result["sampleRequest"]
-                self.assertEqual(request["reason"], "generation-untested")
+                self.assertEqual(request["reason"], "generation-untested" if generation in (12, 14) else "cpu-untested")
                 self.assertEqual(request["guidance"], "CONTRIBUTING.md")
                 self.assertTrue((ROOT / request["guidance"]).is_file())
                 self.assertTrue(request["existingObservationsOnly"])
@@ -78,11 +79,24 @@ class MatrixTests(unittest.TestCase):
         cases = rows()
         sample = dict(cases[0], generation=12, cpu="i7-12700K")
         with patch("macfield_matrix.rows", return_value=cases + [sample]):
-            self.assertNotIn("sampleRequest", match("i5-12600K", [], 26))
+            self.assertEqual(match("i5-12600K", [], 26)["sampleRequest"]["reason"], "cpu-untested")
+            self.assertNotIn("sampleRequest", match("i7-12700K", [], 26))
         with patch("macfield_matrix.rows", return_value=[]):
             self.assertIn("sampleRequest", match("i9-13900", [], 26))
         for cpu in ("14th Gen Intel Core i5-12600K", "Intel Core i9", "i9-15900K"):
             self.assertNotIn("sampleRequest", match(cpu, [], 26))
+
+    def test_cli_known_generation_new_cpu(self):
+        report = dict(schema=1, intel=True, host="Intel x86_64", osMajor=26, findings=[],
+                      macField=dict(cpu="i5-13600K", gpus=["8086:a780"], osBuild="25G342", darwin="25.6.0"))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "Report.json"
+            path.write_text(json.dumps(report), encoding="utf-8")
+            summary = subprocess.check_output([sys.executable, "-B", str(ROOT / "scripts/macfield.py"),
+                                               "--report", str(path)], text=True)
+            self.assertIn("该 CPU 尚缺样本", summary)
+            self.assertNotIn("本代尚缺样本", summary)
+            self.assertNotIn("13600K", summary)
 
     def test_cli_sample_request(self):
         report = dict(schema=1, intel=True, host="Intel x86_64", osMajor=26, findings=[])
