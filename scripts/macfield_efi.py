@@ -1,4 +1,4 @@
-"""Offline OpenCore checks for Intel Macs. Return only fixed diagnostic codes."""
+"""Offline OpenCore checks for Intel Macs. Return only fixed diagnostics."""
 import re
 
 LILU_PLUGINS = {
@@ -45,6 +45,24 @@ def _identity(config, review):
             review.add("template-identity")
         elif value is None:
             review.add("identity-unverified")
+
+
+def _panel_hint(config):
+    variables = config
+    for key in ("NVRAM", "Add", "7C436110-AB2A-4BBB-A880-FE41995C9F82"):
+        variables = variables.get(key)
+        if not isinstance(variables, dict):
+            return None
+    args = variables.get("boot-args")
+    if not isinstance(args, str):
+        return None
+    flags = args.split()
+    hints = []
+    if "-sv1-no-edp" in flags:
+        hints.append("SV1 内屏设置仅适用于无内屏改装机。若用于 CF-FV1，请核对目标机实际是否有内屏。")
+    if "-wex-no-edp" in flags:
+        hints.append("WhateverXe 通用内屏设置仅适用于内屏实际不存在或已断开的机器。")
+    return "".join(hints)
 
 
 def analyze(config: dict, darwin: str) -> dict:
@@ -120,5 +138,9 @@ def analyze(config: dict, darwin: str) -> dict:
                      for d in drivers):
             issues.add("openruntime-disabled")
     _identity(config, review)
-    return {"issues": sorted(issues), "review": sorted(review),
-            "enabled": enabled, "excluded": sorted(excluded - active)}
+    result = {"issues": sorted(issues), "review": sorted(review),
+              "enabled": enabled, "excluded": sorted(excluded - active)}
+    hint = _panel_hint(config)
+    if hint:
+        result["panelHint"] = hint
+    return result
