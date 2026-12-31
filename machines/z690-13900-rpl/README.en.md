@@ -10,7 +10,7 @@ Use this sanitized template for offline review. Complete a private copy outside 
 - On December 31, 2026 the UHD 770 and RX 5700 XT 8 GB (1002:731f) both reported Metal 3, with IntelAccelerator and AMDNavi10 respectively. Motherboard HDMI drove the primary display at 1920 × 1080 and 60 Hz. The shared Intel budget was 11776 MiB and AMD reported 8176 MiB of dedicated memory. Enumeration involved no dual-GPU rendering or encoding.
 - On December 29, HDMI reconnection exposed a Tile-X scanout mismatch during Intel takeover. Setting `AAPL,GfxYTile` to data `01000000` at `PciRoot(0x0)/Pci(0x2,0x0)` restored Tile-Y. Both directions produced clean images without new GPU restart reports. The template includes this property.
 - The tested dual-card setup also used `Booter.Quirks.ResizeAppleGpuBars=0` and `AAPL,aux-power-connected` data `01000000` on the AMD endpoint. The template retains `-1` and omits that AMD property. If 8 GB ReBAR causes BAR0 loss or a stalled Apple logo, verify firmware and PCI routing before comparing these settings in a private copy.
-- Earlier tests covered Blender 4.2.5, Chrome WebGL2/WebGPU and local AVPlayer playback. Some graphics tests required the separate Metal3Bridge. Safari graphics, sustained use, repeated sleep cycles and automatic GPU switching remain open. Hardware media experiments are paused.
+- [Earlier UHD 770 tests](../../tools/Metal3Bridge/) covered Blender 4.2.5, Godot 4.3, Qwen inference, Chrome WebGL2/WebGPU and local AVPlayer playback. Some graphics tests required the separate Metal3Bridge. Safari graphics, sustained use, repeated sleep cycles and automatic GPU switching remain open. Hardware media experiments are paused.
 
 ## Private copy
 

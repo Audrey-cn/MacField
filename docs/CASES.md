@@ -16,6 +16,8 @@
 
 在 Blender 4.2.5 EEVEE Next 的测试场景中，桌面已经可以正常显示，材质编译却使后续管线连续失败。跟踪首个失败点发现，应用选择了驱动编译器无法处理的纹理数组原子操作。专用适配改用 Blender 自带的缓冲区实现后，59 条计算管线和 11 条渲染管线都通过编译，输出 PNG。另一次连续渲染完成 12 帧。
 
+继续检查两次出图的阴影计算，发现并修复 192 次线程组缩小的问题。[对照原图和调度记录](../tools/Metal3Bridge/README.md#blender)可离线核验。另有 [M1 Max 原生着色器对照](../tools/Metal3Bridge/README.md#native)和 [Qwen 推理复测](../tools/Metal3Bridge/README.md#inference)。
+
 这组数据只覆盖上述应用版本、测试场景和专用适配。XeControl Beta 不带这项适配。其他场景、长期渲染和其他机型还需独立验证。
 
 <a id="z690-hold"></a>

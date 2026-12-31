@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="README.en.md">English</a>　 ·　 <a href="#start">从这里开始</a>　 ·　 <a href="#agent">交给 Agent</a>　 ·　 <a href="#work">技术突破</a>　 ·　 <a href="#open">尚待攻克</a>　 ·　 <a href="#contribute">参与实测</a>　 ·　 <a href="#tool">桌面辅助工具</a>
+  <a href="README.en.md">English</a>　 ·　 <a href="#start">从这里开始</a>　 ·　 <a href="#agent">交给 Agent</a>　 ·　 <a href="#work">技术突破</a>　 ·　 <a href="#metal3">Metal 3</a>　 ·　 <a href="#open">尚待攻克</a>　 ·　 <a href="#contribute">参与实测</a>　 ·　 <a href="#tool">桌面辅助工具</a>
 </p>
 
-**MacField 是一个研究黑苹果硬件兼容性的开发仓库。** 我们在 Intel 电脑上运行 **macOS 26 Tahoe**，从 OpenCore 引导一路查到图形加速、大小核调度、功耗、内屏和睡眠唤醒。仓库按机型整理 EFI 配置、驱动补丁、失败现象和恢复方法。macOS 15 保留作历史对照。
+**MacField 是一个研究黑苹果硬件兼容性的开发仓库。** 我们在 Intel 电脑上运行 **macOS 26 Tahoe**，从 OpenCore 引导一路查到[Metal 3 图形加速与本地推理](#metal3)、大小核调度、功耗、内屏和睡眠唤醒。仓库按机型整理 EFI 配置、驱动补丁、失败现象和恢复方法。macOS 15 保留作历史对照。
 
 你可以用它判断一台机器值不值得装，找出升级后哪一步出了问题，也可以把自己的硬件适配成果带回社区。**机器还进不了桌面也能用。** 查资料和检查 EFI 都不需要先装应用。
 
@@ -64,8 +64,40 @@ python3 -B scripts/macfield.py --efi machines/cf-sv9-icl/efi/EFI/OC/config.plist
 | --- | --- |
 | 桌面全是条纹，鼠标却很清楚 | 顺着这个差异查到核显用错了图像排布。修正后，主板和独显的 HDMI 双向换接都能清晰出画。[故障定位](docs/DUAL-GPU.md) |
 | 副屏有 56 个分辨率模式，一个 2× 都没有 | 按型号补齐系统模式，主屏 **2560×1440**、副屏 **1920×1200** 同时开原生 2×。轮流切档，另一屏不跳，退出应用仍保持。[逐屏记录](docs/XE-DISPLAY-MODES.md#dual) |
-| 系统能看到 Metal，Blender 编译材质却卡住 | 找到纹理原子操作的兼容问题。通过专用适配，Blender 4.2.5 EEVEE Next 实验场景的 **70 条管线**全部通过编译并出图。[实验范围](docs/CASES.md#blender) |
 | 台式机和 M1 Max 想共用一套键鼠 | 实测 macOS 原生[通用控制](https://support.apple.com/zh-cn/102459)可跨过台式机双屏，操作 M1 自己的桌面。两端还曾在另一条投屏会话中自行重连。[现场记录](docs/CASES.md#continuity) |
+
+<a id="metal3"></a>
+
+### UHD 770 的 Metal 3 能跑到哪一步？
+
+**同一段着色器，在黑苹果和 M1 Max 上算出的结果一样吗？** 我们把同一份输入交给 M1 Max 原生 Metal 着色语言（MSL）3.2 和 UHD 770 上转换后的 MSL 3.0。第一次有 384 字节不同，全部来自分组求和。M1 每组有 32 路相加，Intel 这次只有 8 路。保留两边的原始结果，再让 M1 每组也只加 8 路，**5,920 / 5,920 字节完全一致**。[逐字节对照](tools/Metal3Bridge/README.md#native)
+
+[![与 Intel 对照，M1 Max 原始结果相同 5,536 字节，统一为 8 路参与求和后相同 5,920 字节。](docs/media/shader-zh.png)](tools/Metal3Bridge/README.md#native)
+
+| 实际负载 | 在 i9-13900 核显上做到了什么 |
+| --- | --- |
+| [Blender 4.2.5 · EEVEE Next](tools/Metal3Bridge/README.md#blender) | 解决材质编译失败，**70 条管线全部通过编译并成功出图**。逐次检查阴影计算，又发现 192 次调度缩小了线程组。修复后 192 次都按要求使用完整的 32×32 线程组。 |
+| [Godot 4.3 · 3D 场景](tools/Metal3Bridge/README.md#apps) | 修复计算管线创建和 Metal 3.1 动态顶点步长问题。Mobile、Forward+ 都能渲染，分别重开两次，输出可逐字节复现。 |
+| [llama.cpp · Qwen2.5 0.5B](#inference) | 核显接手了 **全部 25 层**。用独立浮点参考复核两条提示，生成的 token ID 分别匹配 **24/24、128/128**。默认 CPU 路径存在差异。 |
+
+**什么情况下能提速？** 比较禁用 CCS 无损压缩与驱动默认策略，复制渐变纹理的有效吞吐提升 **61.0%**，噪声纹理下降 **4.6%**。24 组复制均逐字节核对通过。每个条件测两次，结果只反映该项复制负载。[逐轮数据与计算方法](tools/Metal3Bridge/README.md#textures)
+
+[![UHD 770 复制 4096×4096 纹理，渐变从 34.56 升至 55.65 GB/s，噪声从 35.90 降至 34.26 GB/s。](docs/media/metal-zh.png)](tools/Metal3Bridge/evidence/textures.csv)
+
+<a id="inference"></a>
+
+### 在 Intel 黑苹果上跑本地模型，核显和 CPU 谁快？
+
+在这台机器上，**生成文本时 CPU 更快**。两次均使用 Qwen2.5-0.5B-Instruct Q4_K_M 和 8 个 CPU 线程，输入 14 个 token，按 127 次解码计时。下面是一次配对实测，两个后端生成的内容有差异。
+
+| llama.cpp 路径 | 处理输入 · token/s | 逐步生成 · token/s |
+| --- | ---: | ---: |
+| i9-13900 · CPU | 135.66 | **72.01** |
+| UHD 770 · Metal 全卸载 | 56.72 | **30.18** |
+
+早期另一次 `llama-bench pp512` 记录为 **438.67 token/s**，测的是一次处理 512 个输入 token。该轮仅留汇总，模型和逐轮耗时未核实。[推理计时、精度复测与上游反馈](tools/Metal3Bridge/README.md#inference)
+
+以上是 Z690 在 macOS 26 上的分项实验。部分结果依赖专用适配，安装 XeControl Beta 不会自动获得这些能力。[可复核的数据、公开源码和仍缺的验证](tools/Metal3Bridge/)
 
 ### 让 8 个大核、16 个小核各有分工
 

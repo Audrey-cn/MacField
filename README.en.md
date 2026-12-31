@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="README.md">简体中文</a>　 ·　 <a href="#start">Start here</a>　 ·　 <a href="#agent">For agents</a>　 ·　 <a href="#work">Engineering results</a>　 ·　 <a href="#open">Open problems</a>　 ·　 <a href="#contribute">Contribute</a>　 ·　 <a href="#tool">Companion</a></a>
+  <a href="README.md">简体中文</a>　 ·　 <a href="#start">Start here</a>　 ·　 <a href="#agent">For agents</a>　 ·　 <a href="#work">Engineering results</a>　 ·　 <a href="#metal3">Metal 3</a>　 ·　 <a href="#open">Open problems</a>　 ·　 <a href="#contribute">Contribute</a>　 ·　 <a href="#tool">Companion</a>
 </p>
 
-**MacField is a Hackintosh hardware compatibility project.** We develop and test **macOS 26 Tahoe on Intel PCs**, from OpenCore startup through graphics acceleration, hybrid CPU scheduling, power limits, displays and sleep. Each machine has a record of what we tried, what failed and how we got back to a working setup. We keep macOS 15 as a historical comparison.
+**MacField is a Hackintosh hardware compatibility project.** We develop and test **macOS 26 Tahoe on Intel PCs**, from OpenCore startup through [Metal 3 graphics and local inference](#metal3), hybrid CPU scheduling, power limits, displays and sleep. Each machine has a record of what we tried, what failed and how we got back to a working setup. We keep macOS 15 as a historical comparison.
 
 Use it to assess a build, diagnose a regression or share a hardware fix. **You can start even if your PC cannot reach the desktop.** The guides and offline EFI checks work without installing an app.
 
@@ -64,8 +64,40 @@ Consult [machine notes](machines/) and [driver patches](patches/whateverxe/), th
 | --- | --- |
 | A striped desktop with a sharp pointer | That clue led to a memory layout mismatch in Intel scanout. Correcting it restored a clear picture when switching HDMI ports in either direction. [Diagnosis](docs/DUAL-GPU.md) |
 | 56 modes on the second display, none at 2× | With model-specific modes, **2560×1440** and **1920×1200** both ran at native 2× scaling. Changing either left the other alone. Both persisted after quitting. [Measurements](docs/XE-DISPLAY-MODES.md#dual) |
-| Metal detected, Blender stuck compiling materials | We isolated a texture atomics issue. A dedicated adapter let **all 70 pipelines** in a Blender 4.2.5 EEVEE Next test scene compile and render an image. [Experiment scope](docs/CASES.md#blender) |
 | One keyboard and pointer across two computers | Apple’s [Universal Control](https://support.apple.com/en-us/102459) spanned both desktop displays and the M1 Max’s own desktop. It reconnected during a separate sharing session. [Field notes](docs/CASES.md#continuity) |
+
+<a id="metal3"></a>
+
+### How far can the UHD 770 take Metal 3?
+
+**Does the same shader produce the same result on a Hackintosh and an M1 Max?** We gave native Metal Shading Language (MSL) 3.2 on the M1 Max and translated MSL 3.0 on Intel the same input. All 384 differing bytes came from a group sum. The M1 added 32 contributions per group and Intel added eight in this kernel. We kept both original captures and ran a separate native M1 control with eight contributors. **All 5,920 bytes matched Intel.** [Compare the captures](tools/Metal3Bridge/README.md#native)
+
+[![Of 5,920 bytes, 5,536 matched at full width and all 5,920 matched with eight contributors per group.](docs/media/shader-en.png)](tools/Metal3Bridge/README.md#native)
+
+| Workload | What ran on the Core i9-13900’s integrated GPU |
+| --- | --- |
+| [Blender 4.2.5 · EEVEE Next](tools/Metal3Bridge/README.md#blender) | A material compiler fix let **all 70 pipelines** compile and the scene render. A trace then revealed 192 shadow dispatches with smaller threadgroups than requested. All 192 used the full 32×32 groups after a second fix. |
+| [Godot 4.3 · 3D scene](tools/Metal3Bridge/README.md#apps) | Fixes to compute pipeline creation and Metal 3.1 dynamic vertex strides let Mobile and Forward+ render the scene. Each path reproduced its own output byte for byte across two launches. |
+| [llama.cpp · Qwen2.5 0.5B](#inference) | Metal offloaded **25/25 layers**. Two prompts matched an independent floating-point reference on **24/24 and 128/128** generated token IDs. The default CPU path diverged. |
+
+**When does it get faster?** Moving from CCS compression disabled to the driver default increased effective throughput **61.0%** for a gradient and reduced it **4.6%** for noise. All 24 texture copies passed byte checks. Each condition had two runs. These rates describe the copy workload alone. [Measurements and method](tools/Metal3Bridge/README.md#textures)
+
+[![UHD 770 copying 4096×4096 textures. Gradient rose from 34.56 to 55.65 GB/s. Noise fell from 35.90 to 34.26 GB/s.](docs/media/metal-en.png)](tools/Metal3Bridge/evidence/textures.csv)
+
+<a id="inference"></a>
+
+### Which processor was faster for local inference?
+
+**The CPU generated text faster in this run.** We used Qwen2.5-0.5B-Instruct Q4_K_M with eight CPU threads, 14 input tokens and 127 timed decode evaluations. The backends produced different text in this paired run.
+
+| llama.cpp path | Prompt · tokens/s | Decode · tokens/s |
+| --- | ---: | ---: |
+| Core i9-13900 · CPU | 135.66 | **72.01** |
+| UHD 770 · full Metal offload | 56.72 | **30.18** |
+
+An earlier `llama-bench pp512` summary recorded **438.67 tokens/s** for processing 512 input tokens. The original model and per-run timings are unverified. [Timing, numerical checks and upstream report](tools/Metal3Bridge/README.md#inference)
+
+These experiments used a Z690 on macOS 26. Some required dedicated adapters beyond the XeControl Beta install. [Public source, reproducible checks and open questions](tools/Metal3Bridge/)
 
 ### Eight performance cores and sixteen efficiency cores
 

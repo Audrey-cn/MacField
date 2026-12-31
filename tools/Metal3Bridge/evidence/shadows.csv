@@ -1,0 +1,4 @@
+kernel,groups_per_dispatch,dispatches,before_x,before_y,after_x,after_y
+eevee_shadow_tilemap_finalize,15,64,28,16,32,32
+eevee_shadow_tilemap_init,15,64,32,28,32,32
+eevee_shadow_tilemap_init,4081,64,32,28,32,32

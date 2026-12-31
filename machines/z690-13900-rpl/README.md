@@ -10,7 +10,7 @@
 - 2026 年 12 月 31 日的组合为 UHD 770 与 RX 5700 XT 8 GB（1002:731f）。主板 HDMI 为主屏，1920 × 1080、60 Hz。两卡均报告 Metal 3，分别匹配 IntelAccelerator 与 AMDNavi10。核显共享预算 11776 MiB，独显报告 8176 MiB。枚举阶段未执行双卡渲染或编码。
 - 12 月 29 日的 HDMI 双向改接测试发现核显接管时扫描面误用 Tile-X。给 `PciRoot(0x0)/Pci(0x2,0x0)` 设置 `AAPL,GfxYTile` 数据 `01000000` 后转为 Tile-Y，两向画面清晰，GPU 重启报告无新增。模板已含此项。
 - 实测双卡还使用 `Booter.Quirks.ResizeAppleGpuBars=0` 和 AMD 端点的 `AAPL,aux-power-connected` 数据 `01000000`。模板保留原值 `-1`，未写 AMD 属性。启用 8 GB ReBAR 时，若 BAR0 丢失或卡在苹果标志，请先核对 PCI 路径和固件，再在私有副本中对照上述设置。
-- 历史环境验证过 Blender 4.2.5、Chrome WebGL2/WebGPU 和本地 AVPlayer 播放。部分图形测试依赖额外的 Metal3Bridge。Safari 图形、长期运行、连续睡醒及跨显卡自动切换仍待验证。媒体硬件实验暂停。
+- [UHD 770 历史实测](../../tools/Metal3Bridge/)覆盖 Blender 4.2.5、Godot 4.3、Qwen 推理、Chrome WebGL2/WebGPU 和本地 AVPlayer 播放。部分图形测试依赖额外的 Metal3Bridge。Safari 图形、长期运行、连续睡醒及跨显卡自动切换仍待验证。媒体硬件实验暂停。
 
 ## 私有副本
 

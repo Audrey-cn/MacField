@@ -1,0 +1,3 @@
+backend,layers_on_gpu,prompt_tokens,prompt_ms,decode_evals,decode_ms,output_bytes,output_sha256
+cpu,0,14,103.20,127,1763.75,437,5b0cc26fc2d1121cdd542e770fd73d9028872b61bf29d44d1eddced9377d21a8
+metal,25,14,246.83,127,4208.57,427,cb4a78d9ceb9a7434c1cf5a0a5e86317d60510f65c2c228b731c933cab61b107
