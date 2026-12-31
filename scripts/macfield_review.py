@@ -71,6 +71,7 @@ def review(report, path=None, darwin=None):
             parsed = KERNEL.fullmatch(raw) if isinstance(raw, str) else None
             if not parsed or MAJORS.get(major) != int(parsed[1]) or (build and not build.startswith(parsed[1])):
                 result["kernelConflict"] = True
+                case.pop("sampleRequest", None)
                 case.update(guide=None, capabilities=None, confidence="conflict", id=None, evidence=None, status=None)
             else:
                 kernel = raw

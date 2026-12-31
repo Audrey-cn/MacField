@@ -1,4 +1,7 @@
+import json
+import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -16,6 +19,7 @@ class MatrixTests(unittest.TestCase):
                 gpus = [gpu.upper() for gpu in reversed(row["gpus"])]
                 result = match(cpu, gpus, row["os_major"], row["build"])
                 self.assertEqual(result["confidence"], "exact")
+                self.assertNotIn("sampleRequest", result)
                 for key in ("id", "generation", "family", "guide", "evidence", "status"):
                     self.assertEqual(result[key], row[key])
                 for key in ("guide", "evidence"):
@@ -57,8 +61,55 @@ class MatrixTests(unittest.TestCase):
             self.assertIsNone(result["id"])
             self.assertIsNone(result["guide"])
             self.assertNotIn(cpu, str(result))
+            if generation in (12, 14):
+                request = result["sampleRequest"]
+                self.assertEqual(request["reason"], "generation-untested")
+                self.assertEqual(request["guidance"], "CONTRIBUTING.md")
+                self.assertTrue((ROOT / request["guidance"]).is_file())
+                self.assertTrue(request["existingObservationsOnly"])
+                self.assertTrue(request["redactedExcerptOnly"])
+                self.assertIsNone(result["capabilities"])
+            else:
+                self.assertNotIn("sampleRequest", result)
         self.assertEqual(match("i7-1065G7", [], 15)["family"], "Ice Lake")
         self.assertEqual(match("i5-10310U", [], 15)["family"], "Comet Lake-U")
+
+    def test_request_tracks_generation_coverage(self):
+        cases = rows()
+        sample = dict(cases[0], generation=12, cpu="i7-12700K")
+        with patch("macfield_matrix.rows", return_value=cases + [sample]):
+            self.assertNotIn("sampleRequest", match("i5-12600K", [], 26))
+        with patch("macfield_matrix.rows", return_value=[]):
+            self.assertIn("sampleRequest", match("i9-13900", [], 26))
+        for cpu in ("14th Gen Intel Core i5-12600K", "Intel Core i9", "i9-15900K"):
+            self.assertNotIn("sampleRequest", match(cpu, [], 26))
+
+    def test_cli_sample_request(self):
+        report = dict(schema=1, intel=True, host="Intel x86_64", osMajor=26, findings=[])
+        report["macField"] = dict(cpu="14th Gen Intel(R) Core(TM) i9-14900KS",
+                                  gpus=["8086:a780", "1002:731f"], osBuild="25G342")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "Report.json"
+            for kernel in ("25.6.0", "24.6.0"):
+                report["macField"]["darwin"] = kernel
+                path.write_text(json.dumps(report), encoding="utf-8")
+                output = subprocess.check_output([sys.executable, "-B", str(ROOT / "scripts/macfield.py"),
+                                                  "--report", str(path), "--json"], text=True)
+                result = json.loads(output)
+                self.assertNotIn("efi", result)
+                summary = subprocess.check_output([sys.executable, "-B", str(ROOT / "scripts/macfield.py"),
+                                                   "--report", str(path)], text=True)
+                self.assertEqual("本代尚缺样本" in summary, kernel == "25.6.0")
+                self.assertNotIn("14900KS", summary)
+                hardware = result["hardware"]
+                if kernel == "25.6.0":
+                    self.assertEqual(hardware["confidence"], "unknown")
+                    self.assertIn("sampleRequest", hardware)
+                else:
+                    self.assertEqual(hardware["confidence"], "conflict")
+                    self.assertNotIn("sampleRequest", hardware)
+                for value in ("14900KS", "8086:a780", "25G342", "https://"):
+                    self.assertNotIn(value, output)
 
     def test_downgrades(self):
         pair = ["8086:a780", "1002:731f"]

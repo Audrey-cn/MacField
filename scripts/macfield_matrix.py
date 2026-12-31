@@ -11,7 +11,10 @@ def rows() -> list[dict]:
 
 
 def coverage() -> list[dict]:
-    cases = rows()
+    return _coverage(rows())
+
+
+def _coverage(cases: list[dict]) -> list[dict]:
     result = []
     for generation in range(10, 15):
         ids = [row["id"] for row in cases if row["generation"] == generation]
@@ -38,8 +41,19 @@ def match(cpu: str, gpus: list[str], os_major: int, build: str = "") -> dict:
     sku = model[2].upper()
     if generation == 10 and re.fullmatch(r"I[3579]-10\d{2}G[147]", sku):
         result["family"] = "Ice Lake"
-    cases = [row for row in rows() if row["cpu"].upper() == sku]
+    matrix = rows()
+    cases = [row for row in matrix if row["cpu"].upper() == sku]
     if not cases:
+        if any(row["generation"] == generation and row["status"] == "untested"
+               for row in _coverage(matrix)):
+            result["sampleRequest"] = dict(
+                reason="generation-untested",
+                fields=["model", "cpu", "gpus", "osBuild", "connector", "duration",
+                        "observedResult", "untestedItems"],
+                guidance="CONTRIBUTING.md",
+                existingObservationsOnly=True,
+                redactedExcerptOnly=True,
+            )
         return result
     result["family"] = cases[0]["family"]
     devices = [gpu.strip().lower() for gpu in gpus]
