@@ -1,0 +1,36 @@
+name: Bug Report (问题反馈)
+description: Report a XeControl bug or a MacField boot, EFI, hardware or driver problem
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: input
+    id: env
+    attributes:
+      label: Hardware & macOS Version
+      placeholder: "CPU / GPU / board or laptop / BIOS / macOS build / OpenCore and driver versions if known"
+    validations:
+      required: true
+  - type: checkboxes
+    id: prechecks
+    attributes:
+      label: Pre-flight Checks
+      options:
+        - label: I verified the active EFI uses at most one of WhateverGreen and WhateverXe
+          required: false
+        - label: Confirmed I ran `xecontrol doctor` or `scripts/audit-continuity-and-sleep.sh`
+          required: false
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce & Expected vs Actual Behavior
+      description: "Include the last working state, one change, physical port and recovery outcome. If you cannot log in, describe the last visible boot stage. Mark unknowns explicitly. 无法进桌面时填写最后画面、上次成功状态和最近改动即可。"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostic summary
+      description: Share only reviewed excerpts or MacField route IDs. Keep diagnostic ZIPs and EFI private. Omit raw logs, identifiers, accounts, addresses, paths and secrets. Stop at a GPU reset, hang or loss of display. Leave any hold in place.
+      render: shell
+    validations:
+      required: false

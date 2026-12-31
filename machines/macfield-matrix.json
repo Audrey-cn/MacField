@@ -1,0 +1,168 @@
+[
+  {
+    "id": "sv9",
+    "generation": 10,
+    "family": "Comet Lake-U",
+    "cpu": "i5-10310U",
+    "gpus": [
+      "8086:3ea5"
+    ],
+    "os_major": 15,
+    "build": "24G84",
+    "guide": "docs/CASES.md",
+    "evidence": "docs/CASES.md",
+    "status": "comparison",
+    "capabilities": {
+      "boot": {
+        "status": "verified",
+        "summary": "OpenCore 启动至 Sequoia 桌面",
+        "evidence": "docs/CASES.md"
+      },
+      "graphics": {
+        "status": "verified",
+        "summary": "内屏切换后还原，Metal 3 渲染读回 16 像素",
+        "evidence": "docs/CASES.md"
+      },
+      "media": {
+        "status": "partial",
+        "summary": "记录核显硬解，摄像与录音回放待测",
+        "evidence": "docs/CASES.md"
+      },
+      "power": {
+        "status": "partial",
+        "summary": "已读电池和供电策略，续航待测",
+        "evidence": "docs/CASES.md"
+      },
+      "wake": {
+        "status": "partial",
+        "summary": "内核睡醒配对，桌面和 Dock 正常。曾有黑边，故障时自动修复待复现",
+        "evidence": "docs/CASES.md"
+      }
+    }
+  },
+  {
+    "id": "sv1",
+    "generation": 11,
+    "family": "Tiger Lake",
+    "cpu": "i5-1135G7",
+    "gpus": [
+      "8086:9a49"
+    ],
+    "os_major": 26,
+    "build": "25G342",
+    "guide": "docs/CASES.md",
+    "evidence": "docs/CASES.md",
+    "status": "historical",
+    "capabilities": {
+      "boot": {
+        "status": "verified",
+        "summary": "Type-C 和 HDMI 自动启动分别约 16 秒和 25.2 秒",
+        "evidence": "docs/CASES.md"
+      },
+      "graphics": {
+        "status": "verified",
+        "summary": "双口 1920×1200 59 Hz，Metal 2",
+        "evidence": "docs/CASES.md"
+      },
+      "media": {
+        "status": "unknown",
+        "summary": "未见该配置编解码实测",
+        "evidence": "docs/CASES.md"
+      },
+      "power": {
+        "status": "partial",
+        "summary": "XCPM 变频正常，单接 HDMI 关机有 EC 锁死风险",
+        "evidence": "docs/CASES.md"
+      },
+      "wake": {
+        "status": "partial",
+        "summary": "熄屏可恢复，强制 S3 唤醒失败",
+        "evidence": "docs/CASES.md"
+      }
+    }
+  },
+  {
+    "id": "z690-5700xt",
+    "generation": 13,
+    "family": "Raptor Lake",
+    "cpu": "i9-13900",
+    "gpus": [
+      "8086:a780",
+      "1002:731f"
+    ],
+    "os_major": 26,
+    "build": "25G342",
+    "guide": "docs/CASES.md",
+    "evidence": "docs/CASES.md",
+    "status": "current",
+    "capabilities": {
+      "boot": {
+        "status": "verified",
+        "summary": "Tahoe 桌面运行，核显主屏在线",
+        "evidence": "docs/CASES.md"
+      },
+      "graphics": {
+        "status": "verified",
+        "summary": "双卡服务归属明确，Tile-Y 修复后双向改接清晰",
+        "evidence": "docs/CASES.md"
+      },
+      "media": {
+        "status": "paused",
+        "summary": "媒体硬件测试暂停",
+        "evidence": "docs/CASES.md"
+      },
+      "power": {
+        "status": "partial",
+        "summary": "保留 180 W 设置，长期稳定待验",
+        "evidence": "docs/CASES.md"
+      },
+      "wake": {
+        "status": "partial",
+        "summary": "已有睡醒与定时唤醒记录，连续 30 轮待验",
+        "evidence": "docs/CASES.md"
+      }
+    }
+  },
+  {
+    "id": "z690-6500xt",
+    "generation": 13,
+    "family": "Raptor Lake",
+    "cpu": "i9-13900",
+    "gpus": [
+      "8086:a780",
+      "1002:743f"
+    ],
+    "os_major": 26,
+    "build": "25G342",
+    "guide": "docs/CASES.md",
+    "evidence": "docs/CASES.md",
+    "status": "historical",
+    "capabilities": {
+      "boot": {
+        "status": "verified",
+        "summary": "预接主板 HDMI 后重启进入正常桌面",
+        "evidence": "docs/CASES.md"
+      },
+      "graphics": {
+        "status": "partial",
+        "summary": "双卡枚举，独显改接核显曾出现条带",
+        "evidence": "docs/CASES.md"
+      },
+      "media": {
+        "status": "paused",
+        "summary": "现场保留媒体停测标记",
+        "evidence": "docs/CASES.md"
+      },
+      "power": {
+        "status": "unknown",
+        "summary": "双卡现场记录未覆盖功耗与电源管理",
+        "evidence": "docs/CASES.md"
+      },
+      "wake": {
+        "status": "unknown",
+        "summary": "该组合未测睡醒",
+        "evidence": "docs/CASES.md"
+      }
+    }
+  }
+]

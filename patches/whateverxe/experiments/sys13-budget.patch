@@ -1,0 +1,21 @@
+--- a/WhateverXe/kern_xe.cpp
++++ b/WhateverXe/kern_xe.cpp
+@@ -1,2 +1,4 @@
++#include "sys13_budget.hpp"
++#include <pexpert/pexpert.h>
+ #include "kern_display13_color.hpp"
+ #include <mach/clock.h>
+@@ -775,4 +777,7 @@
+    targetMB = 11776ULL;
+   }
++  const uint32_t manual = wantAuto && !want12G && mgr && max_mem <= (192ULL << 30)
++      ? sys13ManualMB(PE_boot_args(), targetMB) : 0;
++  if (manual) targetMB = manual;
+   const uint64_t targetBytes = targetMB << 20;
+   if ((wantAuto || want12G) && mgr) {
+@@ -784,4 +789,5 @@
+   uint64_t cur = *reinterpret_cast<uint64_t *>(a + 0xca8);
+   if (cur < targetBytes) *reinterpret_cast<uint64_t *>(a + 0xca8) = targetBytes;
++  if (manual) IORegistryEntry::getRegistryRoot()->setProperty("TGLManualVRAMMB", manual, 32);
+   IORegistryEntry::getRegistryRoot()->setProperty("TGLVRAMUnlockMB", static_cast<uint32_t>(targetMB), 32);
+  }

@@ -1,0 +1,52 @@
+name: Hardware Success Report (实机成功上报)
+description: Share your Intel 10th–14th Gen Hackintosh bring-up results to expand the community hardware matrix!
+title: "[Hardware] <CPU + Motherboard / Laptop> — macOS <Version>"
+labels: ["hardware-report", "community"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Record only tests you have already completed. Leave untested capabilities unchecked and keep all holds in place.
+        仅填写已完成的实测。保留停测保护，勿提交 EFI、诊断 ZIP 或设备身份。
+  - type: input
+    id: hardware
+    attributes:
+      label: CPU, iGPU & Motherboard / Laptop
+      placeholder: "e.g., i7-13700K (UHD 770) + MSI PRO Z690-A DDR4 / ThinkPad T14 Gen 2"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS Version & Build
+      placeholder: "macOS version and build"
+    validations:
+      required: true
+  - type: checkboxes
+    id: features
+    attributes:
+      label: Verified Working Capabilities
+      options:
+        - label: WhateverXe iGPU Acceleration (Metal 2 / Metal 3)
+        - label: Adaptive VRAM Scaling (-wex-vram-auto)
+        - label: System-Wide VideoToolbox VP9 8/10-bit HW Decode (-wex-vp9-vt)
+        - label: Unified libVDBox (AV1 / VP9 / HEVC 4:2:2 10-bit)
+        - label: Phase 10C HFI/ITD Hybrid Core Scheduling (-wex-hfi-sched)
+        - label: Kernel MSR 0x610 PL1/PL2 Power Limit + RAPL Watt-Meter
+        - label: System-Wide CCS_E Memory Compression
+        - label: AWDL interface ready
+        - label: AirDrop transfer in both directions
+        - label: Full system sleep and wake with usable display and input
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Verified results from the target machine
+      description: Share only reviewed excerpts. Remove serial numbers, UUIDs, license keys, network addresses, usernames and paths. Keep raw evidence and EFI backups private.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Quirks, BIOS Settings, or Tips for Other Users
+      placeholder: BIOS, OpenCore and driver versions, ports, initial state, one change, measured result and rollback. Note any steps that failed.

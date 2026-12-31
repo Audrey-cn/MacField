@@ -1,0 +1,31 @@
+# MacField 排障指南
+
+第一阶段聚焦 Intel 机型上的 macOS 26 Tahoe。macOS 15 仅作历史对照，ARM 是下一阶段方向。矩阵结论只适用于对应硬件、系统构建和引导配置。
+
+## CLI
+
+在项目根目录用 Python 3 运行，替换示例路径。脚本只读本地文件。
+
+```sh
+python3 -B scripts/macfield.py --matrix
+python3 -B scripts/macfield.py --symptom boot
+python3 -B scripts/macfield.py --boot-stage kernel --efi ./backup/EFI
+python3 -B scripts/macfield.py --report diagnostic.zip --symptom wake --json
+python3 -B scripts/macfield.py --before before.zip --report fault.zip --recheck retest.zip
+```
+
+## 症状
+
+记录冷启或唤醒、最近改动、最后可见画面及停留时间。固件也无画面时先查供电、线缆和输入源。缺 OpenCore 菜单时核对启动盘，缺系统卷时从救援盘只读检查 APFS。卡在进度条时保留启动日志。阶段不明先暂停写入和反复重启。
+
+## 匿名报告
+
+本地读取 XeControl 诊断 ZIP 或 Report.json。分享前只摘录必要字段，遮住序列号、UUID、账号、路径和网络地址。Agent 先读 `scope`、`os`、`missing` 和 `routes`。`findings` 是线索，空列表不能证明正常。列出已证事实、缺口、可逆动作、停止条件和恢复步骤。
+
+## EFI 检查结果
+
+单个 plist 只查设置，完整 EFI 副本还查启用的驱动、扩展和 ACPI 文件。遇到保护提示先停测。冲突或缺项先核对内核版本、启用状态和依赖顺序。副本与加载记录不符时核实备份来源。同名文件可能不同，`bootSource=unverified` 表示启动来源待核实。
+
+## 真实现场验证
+
+先验证独立救援盘能启动，保留原 EFI。每次只改一项，同机复测并记录实际启动盘。睡醒后逐项检查画面、首键、声音、联网和读盘。异常时恢复原配置，读回核对并重新启动。

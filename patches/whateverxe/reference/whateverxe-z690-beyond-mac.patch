@@ -1,0 +1,481 @@
+diff --git a/WhateverXe/kern_xe.cpp b/WhateverXe/kern_xe.cpp
+index 89122ec..1bbbdaf 100644
+--- a/WhateverXe/kern_xe.cpp
++++ b/WhateverXe/kern_xe.cpp
+@@ -15,6 +15,10 @@
+ #include "kern_dsi_native_backing.hpp"
+ #include "kern_dsi_native_mode.hpp"
+ #include "kern_xe.hpp"
++#include "kern_huc_auth.hpp"
++#include "kern_hfi_probe.hpp"
++#include "kern_hfi_sched.hpp"
++#include "kern_power_limit.hpp"
+ #include "kern_framebuffer_donor.hpp"
+ #include "kern_xelp_os.hpp"
+ #include "kern_xelp_call_target.hpp"
+@@ -200,6 +204,54 @@ extern "C" __attribute__((naked,used)) void tglTahoeMatrixBridge() {
+   "1: jmpq *_tglSonomaMatrixZero(%rip)\n"
+   "2: jmpq *_tglSonomaMatrixOther(%rip)\n");
+ }
++// Fix multi-plane IOSurface plane > 0 pitch/size in IGAccelResource::initialize.
++// Backing IOSurface ClientSharedROPrivate only stores Plane 0's pitch (0x10)
++// and size (0x00). For 4:4:4 bi-planar formats (e.g. 444f), Plane 1 has 2x
++// Plane 0's bytesPerRow, so blindly memcpy'ing backing's ClientSharedROPrivate
++// programs half SurfacePitch in RENDER_SURFACE_STATE (WhateverXe issue #374).
++extern "C" {
++uintptr_t tglPlaneClientSharedResume;
++}
++extern "C" void tglPlaneClientSharedFix(void *dst, const void *src, uint32_t len, const uint8_t *selfRes, const uint8_t *backingRes) {
++ if (dst && src && len) memcpy(dst, src, len);
++ if (!dst || len < 0x14u || !selfRes || !backingRes) return;
++ if (static_cast<int8_t>(backingRes[0x14]) != -0x40) return;
++ const uint32_t planeIndex = *reinterpret_cast<const uint32_t *>(selfRes + 0xf8);
++ if (planeIndex == 0) return;
++ const uint32_t tableBytes = *reinterpret_cast<const uint32_t *>(backingRes + 0x258);
++ const uint32_t planeCount = tableBytes / 0x28u;
++ const uint8_t *planes = *reinterpret_cast<const uint8_t *const *>(backingRes + 0x250);
++ if (!planes || planeIndex >= planeCount) return;
++ const uint8_t *entry = planes + static_cast<size_t>(planeIndex) * 0x28u;
++ const uint32_t vramPitch = *reinterpret_cast<const uint32_t *>(entry + 0x0c);
++ if (vramPitch == 0) return;
++ *reinterpret_cast<uint32_t *>(static_cast<uint8_t *>(dst) + 0x10) = vramPitch;
++ uint64_t planeVramSize = 0;
++ const uint32_t curOff = *reinterpret_cast<const uint32_t *>(entry + 0x04);
++ if (planeIndex + 1u < planeCount) {
++  const uint32_t nextOff = *reinterpret_cast<const uint32_t *>(entry + 0x28u + 0x04);
++  if (nextOff > curOff) planeVramSize = nextOff - curOff;
++ }
++ if (planeVramSize == 0) {
++  const uint32_t h = *reinterpret_cast<const uint16_t *>(entry + 0x12);
++  const uint32_t tileMode = *reinterpret_cast<const uint16_t *>(entry + 0x1e);
++  const uint32_t alignH = (tileMode == 3u) ? 32u : (tileMode == 2u ? 8u : 1u);
++  const uint32_t alignedH = (h + alignH - 1u) & ~(alignH - 1u);
++  planeVramSize = static_cast<uint64_t>(vramPitch) * alignedH;
++ }
++ if (planeVramSize != 0) *reinterpret_cast<uint64_t *>(dst) = planeVramSize;
++}
++extern "C" __attribute__((naked,used)) void tglPlaneClientSharedBridge() {
++ asm volatile(
++  "movq 0x18(%r12), %rcx\n"
++  "movl 0xce0(%rcx), %edx\n"
++  "movq %rbx, %rdi\n"
++  "movq %rax, %rsi\n"
++  "movq %r12, %rcx\n"
++  "movq %r14, %r8\n"
++  "callq _tglPlaneClientSharedFix\n"
++  "jmpq *_tglPlaneClientSharedResume(%rip)\n");
++}
+ static XELPNative::SurfaceABI tglHostSurfaceABI[2] {};
+ void XE::setHostSurfaceABI(unsigned framebuffer,unsigned accelerator) {
+  tglHostSurfaceABI[0]=static_cast<XELPNative::SurfaceABI>(framebuffer);
+@@ -634,6 +686,139 @@ bool tglEarlyReadSerialize(void *,void *,OSSerialize *serializer) {
+  auto data=OSData::withBytes(out,sizeof(out));if(!data)return false;
+  const bool ok=data->serialize(serializer);data->release();return ok;
+ }
++static uintptr_t tglOrigPageoff {};
++static uintptr_t tglOrigPageon {};
++static uintptr_t tglFnDisableRenderCompression {};
++static uintptr_t tglFnGetStorageResource {};
++static uint64_t tglPageoffCCSResolveCount {};
++static uint64_t tglPageonCCSDisableCount {};
++static bool tglPageoffCCSSerialize(void *, void *, OSSerialize *serializer) {
++ uint64_t out[2] {
++  __atomic_load_n(&tglPageoffCCSResolveCount, __ATOMIC_RELAXED),
++  __atomic_load_n(&tglPageonCCSDisableCount, __ATOMIC_RELAXED)
++ };
++ auto data = OSData::withBytes(out, sizeof(out));
++ if (!data) return false;
++ const bool ok = data->serialize(serializer);
++ data->release();
++ return ok;
++}
++static inline void tglDropCCSForCPU(void *self, uint64_t *counter) {
++ if (!self || !tglFnDisableRenderCompression || !tglFnGetStorageResource) return;
++ auto getStorage = reinterpret_cast<void *(*)(void *)>(tglFnGetStorageResource);
++ auto disableCCS = reinterpret_cast<void (*)(void *, void *)>(tglFnDisableRenderCompression);
++ auto storage = static_cast<uint8_t *>(getStorage(self));
++ if (storage && *reinterpret_cast<const uint32_t *>(storage + 0x1c0) != 0) {
++  uint8_t *entry = storage + 0x180;
++  if ((entry[0x91] & 0x2u) != 0) {
++   disableCCS(storage, entry);
++   __atomic_fetch_add(counter, 1ULL, __ATOMIC_RELAXED);
++  }
++ }
++}
++static bool tglWrapPageoff(void *self, void *ev, bool flag, bool *out, uint64_t opts) {
++ tglDropCCSForCPU(self, &tglPageoffCCSResolveCount);
++ return FunctionCast(tglWrapPageoff, tglOrigPageoff)(self, ev, flag, out, opts);
++}
++static bool tglWrapPageon(void *self, void *ev, bool flag, uint64_t opts) {
++ tglDropCCSForCPU(self, &tglPageonCCSDisableCount);
++ return FunctionCast(tglWrapPageon, tglOrigPageon)(self, ev, flag, opts);
++}
++static uintptr_t tglOrigCalcMaxGpuPhys {};
++static uint64_t tglWrapCalcMaxGpuPhys(void *accel, uint64_t hostRamBytes) {
++ uint64_t ret = FunctionCast(tglWrapCalcMaxGpuPhys, tglOrigCalcMaxGpuPhys)(accel, hostRamBytes);
++ const bool wantAuto = checkKernelArgument("-wex-vram-auto");
++ const bool want12G  = checkKernelArgument("-wex-vram-12g");
++ if ((wantAuto || want12G) && accel && hostRamBytes >= (16ULL << 30)) {
++  auto *memMgr = *reinterpret_cast<uint8_t **>(static_cast<uint8_t *>(accel) + 0x1260);
++  if (memMgr) {
++   // Apple's IntelAccelerator::calcMaxGPUPhysicalMemoryBytes computes hostRam/2 then clamps to 7 GB
++   // AND returns the uint64_t result in %rax to IOGraphicsAccelerator2::start (which sets 0x348 maxWiredSysMemorySize!).
++   uint64_t target = (hostRamBytes >> 1) & ~0xFFFULL;
++   const uint64_t maxCap = wantAuto ? (96ULL << 30) : (16ULL << 30);
++   if (target > maxCap) target = maxCap;
++   *reinterpret_cast<uint64_t *>(memMgr + 0x28) = target;
++   IORegistryEntry::getRegistryRoot()->setProperty("TGLMaxGPUPhysMB", static_cast<uint32_t>(target >> 20), 32);
++   return target;
++  }
++ }
++ return ret;
++}
++static uintptr_t tglOrigMemMgrInit {};
++static bool tglWrapMemMgrInit(void *mgr, void *accel, const uint32_t *sharedMemInfo, const void *stolenMemInfo) {
++ uint32_t patchedShared[4] {};
++ const uint32_t *argShared = sharedMemInfo;
++ bool boosted = false;
++ const bool wantAuto = checkKernelArgument("-wex-vram-auto");
++ const bool want12G  = checkKernelArgument("-wex-vram-12g");
++ // On 16 GB+ hosts with -wex-vram-auto (or 32 GB+ default), raise Apple's 1536 MB cap to
++ // 3584 MB (0xE0000000) in the 32-bit sharedMemInfo[1] field (avoiding u32 overflow).
++ const uint64_t minRam = wantAuto ? (16ULL << 30) : (32ULL << 30);
++ if (sharedMemInfo && max_mem >= minRam && sharedMemInfo[1] >= 0x40000000u && sharedMemInfo[1] < 0xE0000000u) {
++  memcpy(patchedShared, sharedMemInfo, sizeof(patchedShared));
++  patchedShared[1] = 0xE0000000u;
++  argShared = patchedShared;
++  boosted = true;
++ }
++ const bool ok = FunctionCast(tglWrapMemMgrInit, tglOrigMemMgrInit)(mgr, accel, argShared, stolenMemInfo);
++ if (ok && boosted && accel) {
++  auto a = static_cast<uint8_t *>(accel);
++  uint64_t targetMB = 3584ULL;
++  if (wantAuto) {
++   // Universal dynamic budget: ~36% of host RAM (16GB->5.5GB, 32GB->11.5GB, 64GB->23GB, 96GB->34.5GB, 128GB->46GB),
++   // aligned to 256 MB and avoiding exact 4096 MB multiples (low32 == 0 triggers IOAcceleratorFamily2 fallback).
++   targetMB = ((max_mem >> 20) * 36ULL / 100ULL) & ~255ULL;
++   if (targetMB < 3584ULL) targetMB = 3584ULL;
++   if (targetMB > 65024ULL) targetMB = 65024ULL;
++   if ((targetMB % 4096ULL) == 0) targetMB -= 512ULL;
++  } else if (want12G) {
++   targetMB = 11776ULL;
++  }
++  const uint64_t targetBytes = targetMB << 20;
++  if ((wantAuto || want12G) && mgr) {
++   auto m = static_cast<uint8_t *>(mgr);
++   *reinterpret_cast<uint64_t *>(m + 0x30) = targetBytes; // IGMemoryManager::m_vramSize (64-bit)
++   *reinterpret_cast<uint64_t *>(m + 0x90) = targetBytes; // IGMemoryManager::m_budgetSize (64-bit)
++   reinterpret_cast<IORegistryEntry *>(accel)->setProperty("VRAM,totalMB", static_cast<uint32_t>(targetMB), 32);
++  }
++  uint64_t cur = *reinterpret_cast<uint64_t *>(a + 0xca8);
++  if (cur < targetBytes) *reinterpret_cast<uint64_t *>(a + 0xca8) = targetBytes;
++  IORegistryEntry::getRegistryRoot()->setProperty("TGLVRAMUnlockMB", static_cast<uint32_t>(targetMB), 32);
++ }
++ return ok;
++}
++static uintptr_t tglOrigLoadDefaultRingTable {};
++static void tglWrapLoadDefaultRingTable(void *controller) {
++ auto ctl = static_cast<uint8_t *>(controller);
++ const bool firstInit = ctl && !ctl[0xf0d];
++ FunctionCast(tglWrapLoadDefaultRingTable, tglOrigLoadDefaultRingTable)(controller);
++ if (!ctl || !firstInit) return;
++ const uint32_t numSteps = *reinterpret_cast<const uint32_t *>(ctl + 0xeb8);
++ const uint32_t minFreq50 = *reinterpret_cast<const uint32_t *>(ctl + 0xec4);
++ const uint32_t maxFreq50 = *reinterpret_cast<const uint32_t *>(ctl + 0xec8);
++ auto table = *reinterpret_cast<uint32_t *const *>(ctl + 0xf10);
++ if (!table || !numSteps || numSteps > 64 || !minFreq50 || minFreq50 > maxFreq50) return;
++ // Linux v6.12 i915 intel_rps.c (Gen12 ring frequency floor = 2 * gpu_freq):
++ // In 100 MHz units, 2 * (gpu50 * 50 MHz) == gpu50. Floor at 16 (1600 MHz),
++ // cap at 42 (4200 MHz). Fixes WhateverXe #381 (top GPU steps uncovered by
++ // 23-entry AGPM table) and non-AGPM-IGPU SMBIOS (e.g. MacPro7,1).
++ uint32_t updated = 0, lastRing = 0;
++ for (uint32_t i = 0; i < numSteps; ++i) {
++  uint32_t ring100 = minFreq50 + i;
++  if (ring100 < 16u) ring100 = 16u;
++  if (ring100 > 42u) ring100 = 42u;
++  if (table[i] < ring100) {
++   table[i] = ring100;
++   ++updated;
++   lastRing = ring100;
++  }
++ }
++ if (updated) {
++  FunctionCast(tglWrapLoadDefaultRingTable, tglOrigLoadDefaultRingTable)(controller);
++  uint32_t props[4] {numSteps, minFreq50, updated, lastRing};
++  IORegistryEntry::getRegistryRoot()->setProperty("TGLRingFreqFloorLive", props, sizeof(props));
++ }
++}
+ // r285: the exact donor pmNotify is an Unsupported stub. Fulfill only the
+ // non-GuC frequency query, preserving the native writer/timer/idle transitions.
+ uintptr_t tglOriginalPMNotify {};
+@@ -3992,6 +4177,39 @@ extern "C" __attribute__((naked, used)) void tglGuCDMAWriteBridge() {
+ 		"jmpq *_tglGuCDMAWriteResume(%rip)\n");
+ }
+ 
++static mach_vm_address_t orgCopyPropSym {};
++static mach_vm_address_t orgCopyPropCStr {};
++static uint64_t gvaBoardSpoofHits {};
++static bool gvaBoardSpoofHitsSerialize(void *, void *, OSSerialize *serializer) {
++    uint64_t cnt = __atomic_load_n(&gvaBoardSpoofHits, __ATOMIC_RELAXED);
++    auto num = OSNumber::withNumber(cnt, 64);
++    if (!num) return false;
++    const bool ok = num->serialize(serializer);
++    num->release();
++    return ok;
++}
++static inline bool isVTServiceProc() {
++    char name[32] {};
++    proc_selfname(name, sizeof(name));
++    return !strncmp(name, "VTEncoderXPCSer", 15) || !strncmp(name, "VTDecoderXPCSer", 15);
++}
++static OSObject *wrapCopyPropSym(IORegistryEntry *self, const OSSymbol *aKey) {
++    if (aKey && aKey->isEqualTo("board-id") && isVTServiceProc()) {
++        static constexpr char spoofBoard[] = "Mac-CFF7D910A743CAAF";
++        __atomic_fetch_add(&gvaBoardSpoofHits, 1ULL, __ATOMIC_RELAXED);
++        return OSData::withBytes(spoofBoard, sizeof(spoofBoard));
++    }
++    return FunctionCast(wrapCopyPropSym, orgCopyPropSym)(self, aKey);
++}
++static OSObject *wrapCopyPropCStr(IORegistryEntry *self, const char *aKey) {
++    if (aKey && !strcmp(aKey, "board-id") && isVTServiceProc()) {
++        static constexpr char spoofBoard[] = "Mac-CFF7D910A743CAAF";
++        __atomic_fetch_add(&gvaBoardSpoofHits, 1ULL, __ATOMIC_RELAXED);
++        return OSData::withBytes(spoofBoard, sizeof(spoofBoard));
++    }
++    return FunctionCast(wrapCopyPropCStr, orgCopyPropCStr)(self, aKey);
++}
++
+ void XE::init() {
+     callbackXE = this;
+     // Register notifications before Lilu closes registration. Actual family
+@@ -4541,8 +4759,32 @@ bool XE::xelpInstallHostRPS(KernelPatcher &patcher,size_t index,mach_vm_address_
+ }
+ 
+ void XE::processKernel(KernelPatcher &patcher, DeviceInfo *info) {
++	// Per-process board-id spoof for VTEncoderXPCService/VTDecoderXPCService so
++	// AppleGVA on MacPro7,1 does not force AMD-only encoder and skip Intel QuickSync.
++	{
++		KernelPatcher::RouteRequest gvaRoutes[] {
++			{"__ZNK15IORegistryEntry12copyPropertyEPK8OSSymbol", wrapCopyPropSym, orgCopyPropSym},
++			{"__ZNK15IORegistryEntry12copyPropertyEPKc", wrapCopyPropCStr, orgCopyPropCStr},
++		};
++		bool gvaSpoofOK = patcher.routeMultiple(KernelPatcher::KernelID, gvaRoutes, arrsize(gvaRoutes));
++		patcher.clearError();
++		IORegistryEntry::getRegistryRoot()->setProperty("TGLGVABoardSpoofReady", gvaSpoofOK);
++		if (gvaSpoofOK) {
++			if (auto live = OSSerializer::forTarget(nullptr, gvaBoardSpoofHitsSerialize)) {
++				IORegistryEntry::getRegistryRoot()->setProperty("TGLGVABoardSpoofHits", live);
++				live->release();
++			}
++		}
++	}
+ 	// This must precede tglLoadHDMIWiring, tglPrepareMMIOUC and TGL FIA reads.
+ 	auto physicalGPU = OSDynamicCast(IOPCIDevice, info->videoBuiltin);
++	const bool enableHFI = checkKernelArgument("-wex-hfi-enable");
++	if (physicalGPU && (enableHFI || checkKernelArgument("-wex-hfi"))) {
++		XeHFI::probe(patcher, physicalGPU, enableHFI);
++		if (enableHFI && checkKernelArgument("-wex-hfi-sched") && XeHFI::liveTable())
++			XeHFISched::install(patcher, physicalGPU, XeHFI::liveTable(), XeHFI::itdSupported());
++			XePowerLimit::install(physicalGPU);
++	}
+ 	selectProfile(XELP::deviceProfile(physicalGPU));
+     // ADLP_LOAD_ONLY_KERNEL: do not enter TGL MMIO/FIA, bootstrap or VM setup.
+     const auto physicalEntry=XELP::deviceEntry(xeProfile.identity);
+@@ -13246,6 +13488,7 @@ bool XE::finishTGLAccelerator(KernelPatcher &patcher, size_t index, mach_vm_addr
+ 			// never relabel existing compressed resources or their AUX state.
+ 			// This complements the userspace ordinary-color allocation policy
+ 			// and is independent of model, panel presence and connector routing.
++			const bool iosCCSEnableOptIn = checkKernelArgument("-wex-iosurface-ccs");
+ 			const uint8_t iosCCSNative[] {0x45,0x88,0xBD,0x74,0x14,0,0,0x45,0x38,0xBD,0x8C,0x12,0,0,
+ 				0x75,0x0E,0x41,0xF6,0x06,0x20,0x74,0x08,0x41,0xC6,0x85,0x74,0x14,0,0,1};
+ 			const uint8_t iosCCSInitial[] {0x41,0xC6,0x85,0x74,0x14,0,0,0};
+@@ -13258,7 +13501,79 @@ bool XE::finishTGLAccelerator(KernelPatcher &patcher, size_t index, mach_vm_addr
+ 				!memcmp(reinterpret_cast<void *>(address+0x246C3),iosCCSNative,sizeof(iosCCSNative)) &&
+ 				!memcmp(reinterpret_cast<void *>(address+0x2B872),iosCCSSetNative,sizeof(iosCCSSetNative));
+ 			patcher.clearError();
+-			if (iosCCSOK) {
++			bool pageoffCCSOK = false;
++			if (iosCCSEnableOptIn) {
++				// Opt-in (-wex-iosurface-ccs): keep offscreen IOSurface renderCompression
++				// enabled, guard DisplayPipe scanout uncompressed, and call native
++				// IGAccelResource::disableRenderCompression (using accel->0x150 task +
++				// isAnyFaceRenderDirty check) on both pageoff (VRAM->CPU) and pageon (CPU->VRAM).
++				const char *pageoffSym = "__ZN15IGAccelResource7pageoffEP12IOAccelEventbPby";
++				const char *pageonSym = "__ZN15IGAccelResource6pageonEP12IOAccelEventby";
++				const char *disableSym = "__ZN15IGAccelResource24disableRenderCompressionEPNS_17ResourceInfoEntryE";
++				auto readCallTarget = [&](size_t siteOff) -> mach_vm_address_t {
++					if (size <= siteOff + 5) return 0;
++					const auto *p = reinterpret_cast<const uint8_t *>(address + siteOff);
++					if (p[0] != 0xE8) return 0;
++					int32_t rel = 0;
++					memcpy(&rel, p + 1, sizeof(rel));
++					return static_cast<mach_vm_address_t>(static_cast<int64_t>(address + siteOff + 5) + rel);
++				};
++				auto pOff = patcher.solveSymbol<mach_vm_address_t>(index, pageoffSym, address, size);
++				auto pOn = patcher.solveSymbol<mach_vm_address_t>(index, pageonSym, address, size);
++				auto pDis = patcher.solveSymbol<mach_vm_address_t>(index, disableSym, address, size);
++				auto pSto = readCallTarget(0x6EE7E); // IGAccelResource::initialize -> getStorageResource()
++				patcher.clearError();
++				if (pOff == address + 0x70B82 && pOn == address + 0x6FBB6 && pDis == address + 0x73F74 && pSto) {
++					tglFnDisableRenderCompression = pDis;
++					tglFnGetStorageResource = pSto;
++					KernelPatcher::RouteRequest routes[] {
++						{pageoffSym, tglWrapPageoff, tglOrigPageoff},
++						{pageonSym, tglWrapPageon, tglOrigPageon},
++					};
++					pageoffCCSOK = patcher.routeMultiple(index, routes, arrsize(routes), address, size);
++					patcher.clearError();
++				}
++				if (pageoffCCSOK) {
++					// Enable IOSurface CCS for offscreen rendering while keeping
++					// DisplayPipe / displayable scanout uncompressed (ADL/RPL Display13
++					// uses different scanout CCS modifier/AUX_DIST than TGL Display12).
++					const uint8_t iosStartGateNative[] {0x75,0x0E,0x41,0xF6,0x06,0x20,0x74,0x08};
++					const uint8_t iosStartGateNop[] {0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90};
++					const uint8_t iosCCSSetOn[] {0xB0,0x01,0x90,0x41,0x88,0x86,0x74,0x14,0,0};
++					const uint8_t dispCheckNative[] {0x80,0xB9,0x74,0x14,0,0,0,0x0F,0x84,0x1A,0x01,0,0};
++					const uint8_t dispCheckForce[] {0xE9,0x1B,0x01,0,0,0x90};
++					const uint8_t flipCheckNative[] {0x80,0xB8,0x74,0x14,0,0,0,0x4C,0x8B,0x65,0xC0,0x44,0x8B,0x6D,0xD4,0x74,0x23};
++					const uint8_t flipCheckForce[] {0xEB,0x23};
++					const uint8_t ctlCheckNative[] {0x80,0xB9,0x74,0x14,0,0,0,0x0F,0x84,0xF7,0xFE,0xFF,0xFF};
++					const uint8_t ctlCheckForce[] {0xE9,0xF8,0xFE,0xFF,0xFF,0x90};
++					const uint8_t txnCheckNative[] {0x80,0xB8,0x74,0x14,0,0,0,0x75,0x40};
++					const uint8_t txnCheckForce[] {0x90,0x90};
++					bool displayGuardOK = iosCCSOK && size > 0x80DA0 &&
++						!memcmp(reinterpret_cast<void *>(address+0x246D1), iosStartGateNative, sizeof(iosStartGateNative)) &&
++						!memcmp(reinterpret_cast<void *>(address+0x4F9DC), dispCheckNative, sizeof(dispCheckNative)) &&
++						!memcmp(reinterpret_cast<void *>(address+0x7FA97), flipCheckNative, sizeof(flipCheckNative)) &&
++						!memcmp(reinterpret_cast<void *>(address+0x800C5), ctlCheckNative, sizeof(ctlCheckNative)) &&
++						!memcmp(reinterpret_cast<void *>(address+0x80D93), txnCheckNative, sizeof(txnCheckNative));
++					if (displayGuardOK) {
++						patcher.routeBlock(address+0x4F9E3, dispCheckForce, sizeof(dispCheckForce));
++						patcher.routeBlock(address+0x7FAA6, flipCheckForce, sizeof(flipCheckForce));
++						patcher.routeBlock(address+0x800CC, ctlCheckForce, sizeof(ctlCheckForce));
++						patcher.routeBlock(address+0x80D9A, txnCheckForce, sizeof(txnCheckForce));
++						patcher.routeBlock(address+0x246D1, iosStartGateNop, sizeof(iosStartGateNop));
++						patcher.routeBlock(address+0x2B872, iosCCSSetOn, sizeof(iosCCSSetOn));
++						patcher.clearError();
++					} else {
++						pageoffCCSOK = false;
++					}
++					if (pageoffCCSOK) {
++						if (auto live = OSSerializer::forTarget(nullptr, tglPageoffCCSSerialize)) {
++							IORegistryEntry::getRegistryRoot()->setProperty("TGLPageoffCCSResolves", live);
++							live->release();
++						}
++					}
++				}
++			}
++			if (iosCCSOK && !pageoffCCSOK) {
+ 				patcher.routeBlock(address+0x246D9,iosCCSInitial,sizeof(iosCCSInitial));
+ 				iosCCSOK=patcher.getError()==KernelPatcher::Error::NoError &&
+ 					!memcmp(reinterpret_cast<void *>(address+0x246D9),iosCCSInitial,sizeof(iosCCSInitial));
+@@ -13271,6 +13586,56 @@ bool XE::finishTGLAccelerator(KernelPatcher &patcher, size_t index, mach_vm_addr
+ 				}
+ 			}
+ 			IORegistryEntry::getRegistryRoot()->setProperty("TGLIOSurfaceCCSPolicyReady",iosCCSOK);
++			IORegistryEntry::getRegistryRoot()->setProperty("TGLPageoffCCSFixReady",pageoffCCSOK);
++			// Fix multi-plane IOSurface plane > 0 ClientSharedROPrivate pitch/size
++			// in IGAccelResource::initialize (WhateverXe issue #374).
++			const uint8_t planeCopyNative[] {
++				0x49,0x8B,0x4C,0x24,0x18,
++				0x8B,0x91,0xE0,0x0C,0x00,0x00,
++				0x48,0x89,0xDF,
++				0x48,0x89,0xC6,
++				0xE8};
++			const uint8_t planeResumeNative[] {0x4C,0x89,0xE7,0xE8};
++			const char *resInitSym="__ZN15IGAccelResource10initializeEP22IOAccelNewResourceArgsy";
++			bool planePitchOK=size>0x6EE83 &&
++				patcher.solveSymbol<mach_vm_address_t>(index,resInitSym,address,size)==address+0x6E8CC &&
++				!memcmp(reinterpret_cast<void *>(address+0x6EE65),planeCopyNative,sizeof(planeCopyNative)) &&
++				!memcmp(reinterpret_cast<void *>(address+0x6EE7B),planeResumeNative,sizeof(planeResumeNative));
++			patcher.clearError();
++			if (planePitchOK) {
++				tglPlaneClientSharedResume=address+0x6EE7B;
++				uint8_t jump[22] {0xFF,0x25,0,0,0,0, 0,0,0,0,0,0,0,0, 0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90};
++				const auto target=reinterpret_cast<uintptr_t>(tglPlaneClientSharedBridge);
++				memcpy(jump+6,&target,sizeof(target));
++				patcher.routeBlock(address+0x6EE65,jump,sizeof(jump));
++				planePitchOK=patcher.getError()==KernelPatcher::Error::NoError &&
++					!memcmp(reinterpret_cast<void *>(address+0x6EE65),jump,sizeof(jump));
++				patcher.clearError();
++			}
++			IORegistryEntry::getRegistryRoot()->setProperty("TGLIOSurfacePlanePitchReady",planePitchOK);
++			// Unlock unified VRAM cap (1536 MB -> 3584 MB, or 12-16 GB with -wex-vram-12g) on 32 GB+ hosts.
++			{
++				const char *memSym="__ZN15IGMemoryManager4initEP16IntelAcceleratorRK18IntelSharedMemInfoRK14_stolenMemInfo";
++				bool vramReady=size>0xE700 &&
++					patcher.solveSymbol<mach_vm_address_t>(index,memSym,address,size)==address+0xE580;
++				patcher.clearError();
++				if (vramReady) {
++					KernelPatcher::RouteRequest route(memSym,tglWrapMemMgrInit,tglOrigMemMgrInit);
++					vramReady=patcher.routeMultiple(index,&route,1,address,size);
++					patcher.clearError();
++				}
++				IORegistryEntry::getRegistryRoot()->setProperty("TGLVRAMUnlockReady",vramReady);
++				const char *physSym="__ZN16IntelAccelerator29calcMaxGPUPhysicalMemoryBytesEy";
++				bool physReady=size>0x28400 &&
++					patcher.solveSymbol<mach_vm_address_t>(index,physSym,address,size)==address+0x283b4;
++				patcher.clearError();
++				if (physReady) {
++					KernelPatcher::RouteRequest route(physSym,tglWrapCalcMaxGpuPhys,tglOrigCalcMaxGpuPhys);
++					physReady=patcher.routeMultiple(index,&route,1,address,size);
++					patcher.clearError();
++				}
++				IORegistryEntry::getRegistryRoot()->setProperty("TGLMaxGPUPhysReady",physReady);
++			}
+ 			// r119: retain native RCS flush -> stamp order and all runtime address/
+ 			// notification fields. Gen12 flushes HDC before completion; Linux v6.12
+ 			// gen12_emit_fini_breadcrumb_rcs also requires DepthStall (1409600907).
+@@ -14203,6 +14568,20 @@ bool XE::processKextFull(KernelPatcher &patcher, size_t index, mach_vm_address_t
+     IORegistryEntry::getRegistryRoot()->setProperty("TGLHostRPSReady",ready);
+     patcher.clearError();
+    }
++   // Issue #381: populate i915-equivalent minimum ring frequency floor for all
++   // GPU steps before AGPM runs (protects uncovered top steps and MacPro7,1).
++   {
++    const char *ringSym="__ZN31AppleIntelFramebufferController20loadDefaultRingTableEv";
++    bool ringReady=size>0x9186 &&
++     patcher.solveSymbol<mach_vm_address_t>(index,ringSym,address,size)==address+0x90D0;
++    patcher.clearError();
++    if(ringReady) {
++     KernelPatcher::RouteRequest route(ringSym,tglWrapLoadDefaultRingTable,tglOrigLoadDefaultRingTable);
++     ringReady=patcher.routeMultiple(index,&route,1,address,size);
++     patcher.clearError();
++    }
++    IORegistryEntry::getRegistryRoot()->setProperty("TGLRingFreqFloorReady",ringReady);
++   }
+ 
+ 			tglConnectionImage = address;
+ 			tglConnectionImageSize = size;
+@@ -16063,6 +16442,13 @@ bool XE::wrapTGLAcceleratorStart(IOService *that, IOService *provider) {
+ 	    OSDynamicCast(OSDictionary, that->getProperty("IOGVAHEVCDecodeCapabilities")))
+ 		that->setProperty("IOGVAHEVCDecode", "2");
+ 
++	// P3-4: Opt-in system-wide VideoToolbox VP9 hardware decode admission key
++	// matching paired ICL host (AppleGVAVPXDecoder.bundle requires IOGVAXDecode).
++	if (checkKernelArgument("-wex-vp9-vt") && !that->getProperty("IOGVAXDecode")) {
++		that->setProperty("IOGVAXDecode", "2");
++		that->setProperty("IOGVAVP9Decode", "2");
++	}
++
+ 	if (!tglBlitScratchSize || (*tglBlitScratchSize!=0xD240 && *tglBlitScratchSize!=0xE000)) {
+ 		SYSLOG("igfx", "TGL blit scratch parameter mismatch");
+ 		return false;
+@@ -16086,8 +16472,14 @@ bool XE::wrapTGLAcceleratorStart(IOService *that, IOService *provider) {
+ 	tglObserveAccelerator(that, 2, false, 0, reinterpret_cast<uintptr_t>(provider));
+ 	SYSLOG("igfx", "TGL accelerator start entered");
+ 	bool result = FunctionCast(wrapTGLAcceleratorStart, callbackXE->orgTGLAcceleratorStart)(that, provider);
+-	if (result) IORegistryEntry::getRegistryRoot()->setProperty("TGLIOSurfaceCCSAtStart",
+-		*reinterpret_cast<uint8_t *>(reinterpret_cast<uint8_t *>(that)+0x1474),32);
++	if (result) {
++		IORegistryEntry::getRegistryRoot()->setProperty("TGLIOSurfaceCCSAtStart",
++			*reinterpret_cast<uint8_t *>(reinterpret_cast<uint8_t *>(that)+0x1474),32);
++		auto mmio = *reinterpret_cast<volatile uint8_t *const *>(reinterpret_cast<uint8_t *>(that)+0x1240);
++		if (mmio && callbackXE->tglAcceleratorBARSize >= 0x1000000ULL) {
++			TGLHuCAuth::runProbeAndOptionalAuth(mmio, callbackXE->tglAcceleratorBARSize, checkKernelArgument("-wex-huc-auth"));
++		}
++	}
+ 	if (tglHost.owner==that) {
+   tglHostPublish();
+   if (result) {

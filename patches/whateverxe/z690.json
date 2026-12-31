@@ -1,0 +1,32 @@
+{
+  "whateverxe": "6a928354b034fa6f43eafba795d0293a6d8ea37c",
+  "mac_kernel_sdk": "3f750085caa17ec3a7880f11c11bf4f48cd6a164",
+  "lilu": "e4748cc081bf060302c7d3c44a643ce1d11b7e1d",
+  "source_date_epoch": 1798208760,
+  "compiler": "Apple clang 21.0.0 (clang-2100.5.3.3)",
+  "os_build": "25G342",
+  "version": "0.9.0",
+  "binary_sha256": "d0500ac37223a04de113d3e8a1114e211f79820fad3fae2df7b1484c6169aafc",
+  "uuid_zeroed_sha256": "3b911d2a43cdd04b3191cf36faac1fe86a940e8a89097224ca409daa1888f22b",
+  "plist_sha256": "09b0103eba9f0524452b95a1b064abcde081e5cce4249a5813c2738898a597df",
+  "flags": [
+    "-disablegfxfirmware",
+    "-wex-huc-auth",
+    "-wex-hfi",
+    "-wex-hfi-enable",
+    "-wex-hfi-sched",
+    "-wex-vram-auto",
+    "-wex-vp9-vt"
+  ],
+  "firmware": {
+    "tgl_huc.bin": "dbb1316bac13a76427ffa7827e52b5b9affe8a4cadd23dc22e2a54e35c53bdad",
+    "tgl_guc_70.bin": "f5ccc49bb2e67c2d89dfe8b4f582f6cd253a15d6dc0381cfde3256d497480d90"
+  },
+  "inputs": {
+    "kern_hfi_probe.hpp": "7c5244605b456748d718db441e86bf92282f32920dd68d4572dcf9b0825cb956",
+    "kern_hfi_sched.hpp": "38ab5d14f100782cdf391947efcb269610e26286eccf411bd27e939afadf5d96",
+    "kern_huc_auth.hpp": "1e6244c8a0ce96714b1b527b6b9b76d88e7f1d225d2b470d1d73beac1bfc0589",
+    "kern_power_limit.hpp": "131050cb786eb2aa11365bafc20df5c0a6f60f338c18b0da68f2ac55aa5f7f8f",
+    "reference/whateverxe-z690-beyond-mac.patch": "d6886103434c2727793db65b52f6a018c57ace4bca26dad07b5277d2433ad84a"
+  }
+}

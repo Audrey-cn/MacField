@@ -1,0 +1,16 @@
+name: Feature Request / Research Idea (新特性或攻关建议)
+description: Propose a new hardware capability, platform support, or XeControl enhancement
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What capability or hardware problem do you want to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Target Hardware / Technical Context
+      placeholder: "CPU generation, iGPU/dGPU model, macOS version, relevant references or links"
