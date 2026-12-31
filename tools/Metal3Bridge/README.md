@@ -81,6 +81,67 @@ These three rows summarize lab runs. The driver still returned `MTLBinaryArchive
 
 ## 纹理压缩与有效吞吐 · Texture throughput
 
+### 逐纹理选择 · Adaptive allocation
+
+[36 组原始读数 · Measurements](evidence/texture-policy.csv) · [分配策略 · Policy](Render/PrivateCopy.hpp) · [实机程序 · Probe](Render/PrivateCopy.mm) · [离线核对 · Verification](check.py) · [旧对照 · Original data](#textures-before)
+
+最初两次测量里，噪声复制慢了 **4.6%**。同一台 13900 上重新做对照，默认策略下仍慢 **4.0%**。只调整噪声纹理的分配后，6 次同进程比较全部快于默认策略，中位数提高 **4.3%**，回到禁用 CCS 时的水平。渐变保留默认分配。两批基线不同，幅度只在各自批次内比较。
+
+The [original run](#textures-before) showed a **4.6%** drop on noise. A fresh comparison on the same machine reproduced a **4.0%** drop. Changing the allocation for noise beat the default in **all six paired runs**, lifting median throughput **4.3%** and bringing it back to baseline. Gradients kept the default allocation. Compare rates within each batch because the baselines differ.
+
+| 有效 GB/s · Median of six | 禁用 CCS · Off | 默认 · Default | 逐纹理 · Adaptive | 相对禁用 · vs off |
+| --- | ---: | ---: | ---: | ---: |
+| 渐变 · Gradient | 41.16 | 63.61 | 63.65 | +54.6% |
+| 噪声 · Noise | 41.34 | 39.70 | 41.42 | +0.2% |
+
+噪声的 +0.2% 落在测量波动内。每组都在两张 4096×4096 BGRA8 私有纹理之间交替渲染复制 16 趟，着色器不变。36 组均逐字节比对两张纹理，输入摘要与旧记录一致。独立校验另在每个 64×64 块的首像素递增蓝色通道，6 种组合的 4,096 个标记点和其余像素均符合第 15、16 趟预期。这组校验不参与测速。
+
+The +0.2% on noise is within run-to-run variation. Every measurement used the same shader for 16 alternating render copies between two private 4096×4096 BGRA8 textures. Both outputs matched byte for byte across all 36 trials, with the original input digests. A separate untimed check incremented blue at the first pixel of each 64×64 tile. All 4,096 markers and remaining pixels matched generations 15 and 16 across the six combinations.
+
+<details>
+<summary>如何选择、复测和退回默认策略 · Selection, reproduction and rollback</summary>
+
+**适用范围**　实验用的 A780 分配器会把允许创建像素格式视图的目标排除在 CCS 优化之外。普通 Metal 描述符不包含将来写入的像素，所以无法仅凭尺寸和格式判断内容。调用方若已有 CPU 可读的 BGRA8 源，可在创建一对私有目标前交给 `xe_copy::descriptor`。它抽查 256 处邻域，要求横纵两个方向的多通道变化都足够大，同时检查色阶分布。只有符合条件的高噪声图才增加 `MTLTextureUsagePixelFormatView`，图像本身不变。这是针对该实验分配器的选择，Metal 没有承诺所有 GPU 都会这样处理。
+
+**Scope**　This experimental A780 allocator excludes view-capable targets from its CCS override. A descriptor alone cannot tell what pixels a texture will receive. When BGRA8 source bytes are already CPU-accessible, pass them to `xe_copy::descriptor` before creating a private pair. The helper samples 256 neighborhoods for multichannel changes on both axes and checks tonal spread. Only a sufficiently noisy input requests `MTLTextureUsagePixelFormatView`. The pixel format stays the same. Other Metal drivers need separate validation.
+
+```objc
+// Include Render/PrivateCopy.hpp in an Objective-C++ caller.
+auto desc = xe_copy::descriptor(device, width, height, bgra, length, bytesPerRow);
+auto a = [device newTextureWithDescriptor:desc];
+auto b = [device newTextureWithDescriptor:desc];
+```
+
+无可用样本时调用 `xe_copy::descriptor(device, width, height)` 即可保持默认分配。请勿为分类专门从 GPU 读回。探针复用校验所需的参考像素，计时只含 GPU 复制，不含取样、分配、预热或读回。结果不代表整机、其他应用或 XeControl 已获得同等提速。
+
+Use `xe_copy::descriptor(device, width, height)` to keep the default when no sample is available. Avoid an extra GPU readback for classification. The probe reuses reference pixels needed for validation. GPU times exclude sampling, allocation, warmup and readback. Applications need to adopt this helper. XeControl does not install a system-wide optimization.
+
+**复测条件**　有相同实验驱动的 A780 主机才适合复测。一般读者可直接在仓库根目录运行 `python3 -B tools/Metal3Bridge/check.py` 离线核对。下列命令在本目录构建，额外加 `-DXE_VERIFY_GENERATIONS=1` 可构建独立标记校验版。
+
+**Reproduction**　The live comparison requires the matching experimental A780 driver. Anyone can run `python3 -B tools/Metal3Bridge/check.py` from the repository root offline. Build from this directory, adding `-DXE_VERIFY_GENERATIONS=1` for the separate marker check.
+
+```sh
+xcrun clang++ -arch x86_64 -mmacosx-version-min=15.0 -std=c++17 -O2 -fobjc-arc \
+  Render/PrivateCopy.mm -framework Metal -framework Foundation -framework IOKit -o private-copy
+```
+
+每次仅对独立进程设置 `XE_CCS_DISABLE`。按下表顺序逐次运行，参数 `f` 先默认后自适应，`r` 反序，大写先测噪声。禁用时仅测默认。探针核验 PCI 与分配器。保留媒体停测保护，逐次检查 GPU 重置增量，发生重置、黑屏、超时立即停止。
+
+Set `XE_CCS_DISABLE` only on each child process. Each command takes one argument. `f` runs default first and `r` runs adaptive first. Uppercase puts noise first. With CCS off, only the default route runs. The probe checks PCI identity and allocator. Keep media holds active, check for new GPU resets before and after each process and stop on a reset, blank screen or timeout.
+
+| 顺序 · Process order | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `XE_CCS_DISABLE` | 1 | 0 | 0 | 1 | 1 | 0 | 0 | 1 | 1 | 0 | 0 | 1 |
+| 参数 · Argument | f | f | R | F | F | r | F | f | f | F | r | F |
+
+</details>
+
+<a id="textures-before"></a>
+
+### 旧对照 · Original comparison
+
+[初测图表](../../docs/media/metal-zh.png) · [Original chart](../../docs/media/metal-en.png)
+
 [24 组读数 · All 24 samples](evidence/textures.csv) · [XeControl 检测范围 · Component detection](../XeControl/Capabilities.swift#L393-L398)
 
 两张 4096×4096 BGRA8 私有纹理来回复制 16 次。仅在测试进程切换 CCS 策略，依次为禁用、系统默认、系统默认、禁用。每个条件取两次测量的中位数。读回像素与输入一致，同一图案在各次运行中的摘要相同。

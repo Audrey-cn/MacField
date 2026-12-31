@@ -80,9 +80,9 @@ python3 -B scripts/macfield.py --efi machines/cf-sv9-icl/efi/EFI/OC/config.plist
 | [Godot 4.3 · 3D 场景](tools/Metal3Bridge/README.md#apps) | 修复计算管线创建和 Metal 3.1 动态顶点步长问题。Mobile、Forward+ 都能渲染，分别重开两次，输出可逐字节复现。 |
 | [llama.cpp · Qwen2.5 0.5B](#inference) | 核显接手了 **全部 25 层**。用独立浮点参考复核两条提示，生成的 token ID 分别匹配 **24/24、128/128**。默认 CPU 路径存在差异。 |
 
-**什么情况下能提速？** 比较禁用 CCS 无损压缩与驱动默认策略，复制渐变纹理的有效吞吐提升 **61.0%**，噪声纹理下降 **4.6%**。24 组复制均逐字节核对通过。每个条件测两次，结果只反映该项复制负载。[逐轮数据与计算方法](tools/Metal3Bridge/README.md#textures)
+**渐变能加速，随机噪声也得跑得稳。** UHD 770 上，默认的 CCS 无损压缩策略适合渐变，遇到噪声却会拖慢复制。我们让 Metal3Bridge 在分配前抽样，按纹理选择策略。同批实测中，渐变比禁用 CCS 快 **54.6%**，噪声从默认的 **39.70** 回到 **41.42 GB/s**，与禁用 CCS 时的 **41.34 GB/s** 基本持平。仅测接入该策略的私有纹理复制。[实测方法与代码](tools/Metal3Bridge/README.md#textures) · [最初的回退记录](tools/Metal3Bridge/README.md#textures-before)
 
-[![UHD 770 复制 4096×4096 纹理，渐变从 34.56 升至 55.65 GB/s，噪声从 35.90 降至 34.26 GB/s。](docs/media/metal-zh.png)](tools/Metal3Bridge/evidence/textures.csv)
+[![UHD 770 复制 4096×4096 私有纹理。按禁用 CCS、默认策略、逐纹理选择排列，渐变为 41.16、63.61、63.65 GB/s，噪声为 41.34、39.70、41.42 GB/s。](docs/media/texture-policy-zh.png)](tools/Metal3Bridge/evidence/texture-policy.csv)
 
 <a id="inference"></a>
 

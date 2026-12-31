@@ -80,9 +80,9 @@ Consult [machine notes](machines/) and [driver patches](patches/whateverxe/), th
 | [Godot 4.3 · 3D scene](tools/Metal3Bridge/README.md#apps) | Fixes to compute pipeline creation and Metal 3.1 dynamic vertex strides let Mobile and Forward+ render the scene. Each path reproduced its own output byte for byte across two launches. |
 | [llama.cpp · Qwen2.5 0.5B](#inference) | Metal offloaded **25/25 layers**. Two prompts matched an independent floating-point reference on **24/24 and 128/128** generated token IDs. The default CPU path diverged. |
 
-**When does it get faster?** Moving from CCS compression disabled to the driver default increased effective throughput **61.0%** for a gradient and reduced it **4.6%** for noise. All 24 texture copies passed byte checks. Each condition had two runs. These rates describe the copy workload alone. [Measurements and method](tools/Metal3Bridge/README.md#textures)
+**Keep the gain on gradients and recover the loss on noise.** On the UHD 770, the default CCS lossless compression policy sped up gradient copies but slowed down random noise. Metal3Bridge can now sample the source before allocation to choose a layout per texture. In matched tests, gradients ran **54.6% faster** than with CCS disabled. Noise went from **39.70** with the default policy to **41.42 GB/s**, effectively level with **41.34 GB/s** with CCS off. These results cover private texture copies that use the new policy. [Method and code](tools/Metal3Bridge/README.md#textures) · [Original regression](tools/Metal3Bridge/README.md#textures-before)
 
-[![UHD 770 copying 4096×4096 textures. Gradient rose from 34.56 to 55.65 GB/s. Noise fell from 35.90 to 34.26 GB/s.](docs/media/metal-en.png)](tools/Metal3Bridge/evidence/textures.csv)
+[![UHD 770, 4096×4096 private copies. With CCS off, default and adaptive layouts, gradients measured 41.16, 63.61 and 63.65 GB/s. Noise measured 41.34, 39.70 and 41.42 GB/s.](docs/media/texture-policy-en.png)](tools/Metal3Bridge/evidence/texture-policy.csv)
 
 <a id="inference"></a>
 

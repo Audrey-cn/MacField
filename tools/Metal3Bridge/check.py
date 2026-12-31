@@ -1,5 +1,7 @@
 """Recompute the published comparisons offline, without loading Metal or a model."""
 import csv
+import re
+from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 from statistics import median
@@ -33,6 +35,23 @@ def shaders():
     print("Intel and M1 control SHA-256:", sha256(intel).hexdigest())
 
 
+def texture_rate(record):
+    ms = record["gpu_ms"]
+    gbs = record["effective_gbs"]
+    if not (re.fullmatch(r"[0-9]+\.[0-9]{3}", ms or "")
+            and re.fullmatch(r"[0-9]+\.[0-9]{4}", gbs or "")):
+        raise ValueError("Invalid texture measurement")
+    time, rate = Decimal(ms), Decimal(gbs)
+    if time <= 0 or rate <= 0:
+        raise ValueError("Nonpositive texture measurement")
+    # Both displayed quantities are rounded. Check the product interval.
+    dt, dr = Decimal("0.0005"), Decimal("0.00005")
+    volume = Decimal(2 * 4096**2 * 4 * 16) / 10**6
+    if not (time - dt) * (rate - dr) <= volume <= (time + dt) * (rate + dr):
+        raise ValueError("GPU timing mismatch")
+    return rate
+
+
 def textures():
     records = rows("textures")
     if len(records) != 24:
@@ -45,13 +64,52 @@ def textures():
             group = [r for r in selected if r["descriptor"] == descriptor]
             if [r["policy"] for r in group] != ["off", "system", "system", "off"]:
                 raise ValueError("Unexpected trial order")
-            rates = [float(r["effective_gbs"]) for r in group]
-            for r, rate in zip(group, rates):
-                # GPU time is rounded to 0.001 ms and rates to 0.0001 GB/s.
-                if abs(float(r["gpu_ms"]) - 2 * 4096**2 * 4 * 16 / rate / 1e6) > 0.001:
-                    raise ValueError("GPU timing mismatch")
+            rates = [texture_rate(r) for r in group]
             a, b = median([rates[0], rates[3]]), median(rates[1:3])
             print(f"{descriptor} {pattern}: {a:.2f} -> {b:.2f} GB/s ({100*(b/a-1):+.1f}%)")
+
+
+def texture_policy(records=None):
+    if records is None:
+        records = rows("texture-policy")
+    patterns = ("gradient", "noise")
+    digests = {r["pattern"]: r["pixel_sha256"] for r in rows("textures")}
+    schedule = ("off", "system", "system", "off") * 3
+    expected = {
+        (str(run), policy, route, pattern)
+        for run, policy in enumerate(schedule, 1)
+        for route in (("default",) if policy == "off" else ("default", "adaptive"))
+        for pattern in patterns
+    }
+    fields = {"run", "policy", "route", "pattern", "gpu_ms", "effective_gbs", "pixel_sha256"}
+    rates = {}
+    for r in records:
+        if r.keys() != fields:
+            raise ValueError("Unexpected texture policy columns")
+        key = (r["run"], r["policy"], r["route"], r["pattern"])
+        if key not in expected or key in rates:
+            raise ValueError(f"Unexpected or repeated texture trial: {key}")
+        if r["pixel_sha256"] != digests[r["pattern"]]:
+            raise ValueError("Pixel digest mismatch")
+        rates[key] = texture_rate(r)
+    if rates.keys() != expected:
+        raise ValueError("Incomplete texture policy sample")
+
+    for pattern in patterns:
+        def samples(policy, route):
+            return [rates[str(run), policy, route, pattern]
+                    for run, mode in enumerate(schedule, 1) if mode == policy]
+
+        off = median(samples("off", "default"))
+        default = samples("system", "default")
+        adaptive = samples("system", "adaptive")
+        system, tuned = median(default), median(adaptive)
+        wins = sum(a > d for a, d in zip(adaptive, default))
+        print(f"Texture policy {pattern} (GB/s): off/default {off:.4f}, "
+              f"system/default {system:.4f} ({100*(system/off-1):+.1f}% vs off), "
+              f"system/adaptive {tuned:.4f} ({100*(tuned/off-1):+.1f}% vs off, "
+              f"{100*(tuned/system-1):+.1f}% vs system/default), "
+              f"adaptive wins {wins}/{len(default)}")
 
 
 def shadows():
@@ -78,5 +136,6 @@ def inference():
 if __name__ == "__main__":
     shaders()
     textures()
+    texture_policy()
     shadows()
     inference()
