@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="README.md">简体中文</a>　 ·　 <a href="#start">Start here</a>　 ·　 <a href="#agent">For agents</a>　 ·　 <a href="#work">Engineering results</a>　 ·　 <a href="#open">Open problems</a>　 ·　 <a href="#tool">Desktop companion</a>
+  <a href="README.md">简体中文</a>　 ·　 <a href="#start">Start here</a>　 ·　 <a href="#agent">For agents</a>　 ·　 <a href="#work">Engineering results</a>　 ·　 <a href="#open">Open problems</a>　 ·　 <a href="#contribute">Contribute</a>　 ·　 <a href="#tool">Companion</a></a>
 </p>
 
-**MacField is a Hackintosh hardware compatibility project.** We develop and test **macOS 26 Tahoe on Intel PCs**, from OpenCore startup through graphics acceleration, hybrid CPU scheduling, power limits, displays and sleep. Each machine has a record of what we tried, what failed and how we got back to a working setup.
+**MacField is a Hackintosh hardware compatibility project.** We develop and test **macOS 26 Tahoe on Intel PCs**, from OpenCore startup through graphics acceleration, hybrid CPU scheduling, power limits, displays and sleep. Each machine has a record of what we tried, what failed and how we got back to a working setup. We keep macOS 15 as a historical comparison.
 
 Use it to assess a build, diagnose a regression or share a hardware fix. **You can start even if your PC cannot reach the desktop.** The guides and offline EFI checks work without installing an app.
 
@@ -96,7 +96,19 @@ These results apply to the documented hardware, OS builds and wiring. [Credits a
 
 Check the board, panel and OS version before using [redacted EFI files](https://github.com/Audrey-cn/MacField/releases/tag/efi-20261231). Templates contain identity placeholders. Keep your working EFI intact.
 
-**Have hardware we don’t?** We need independent observations on 12th and 14th generation Intel systems, Panasonic internal displays and multi-monitor docks. A failure is as useful as a success. Include the model, build, connector, outcome and what you couldn’t check. [Report a case](https://github.com/Audrey-cn/MacField/issues/new/choose) · [Open PRs](https://github.com/Audrey-cn/MacField/pulls) · [Contribution credit](CONTRIBUTING.md)
+<a id="contribute"></a>
+
+## One observation from your hardware can help
+
+Reply to the relevant PR with a **redacted observation you already have**. Include the model, OS build, connection, result and anything you couldn't test. No code, boot changes or crash reproduction needed.
+
+| Hardware | Missing evidence | Join the discussion |
+| --- | --- | --- |
+| 12th or 14th generation Intel | How far did it boot? Which GPU and port produced a picture? | [#1 · CPU generation coverage](https://github.com/Audrey-cn/MacField/pull/1) |
+| Panasonic laptop with a built-in panel | Did it go dark in firmware, OpenCore or macOS? What did the external display show? | [#2 · Internal displays](https://github.com/Audrey-cn/MacField/pull/2) |
+| A dock and multiple displays | Compare detected and visible screens, direct and via the dock. | [#3 · Dock comparisons](https://github.com/Audrey-cn/MacField/pull/3) |
+
+Independent tests that fill a verified gap, reproduced and accepted issues, and merged PRs here or upstream earn contribution credit. If a separate premium module ships, qualifying contributors can receive a personal offline license for the corresponding major version. [Contribution policy](CONTRIBUTING.md) · [Report another case](https://github.com/Audrey-cn/MacField/issues/new/choose)
 
 <a id="tool"></a>
 

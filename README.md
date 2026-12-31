@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="README.en.md">English</a>　 ·　 <a href="#start">从这里开始</a>　 ·　 <a href="#agent">交给 Agent</a>　 ·　 <a href="#work">技术突破</a>　 ·　 <a href="#open">尚待攻克</a>　 ·　 <a href="#tool">桌面辅助工具</a>
+  <a href="README.en.md">English</a>　 ·　 <a href="#start">从这里开始</a>　 ·　 <a href="#agent">交给 Agent</a>　 ·　 <a href="#work">技术突破</a>　 ·　 <a href="#open">尚待攻克</a>　 ·　 <a href="#contribute">参与实测</a>　 ·　 <a href="#tool">桌面辅助工具</a>
 </p>
 
-**MacField 是一个研究黑苹果硬件兼容性的开发仓库。** 我们在 Intel 电脑上运行 **macOS 26 Tahoe**，从 OpenCore 引导一路查到图形加速、大小核调度、功耗、内屏和睡眠唤醒。这里保留每种机型用过的 EFI、驱动补丁、失败现象和恢复方法。
+**MacField 是一个研究黑苹果硬件兼容性的开发仓库。** 我们在 Intel 电脑上运行 **macOS 26 Tahoe**，从 OpenCore 引导一路查到图形加速、大小核调度、功耗、内屏和睡眠唤醒。仓库按机型整理 EFI 配置、驱动补丁、失败现象和恢复方法。macOS 15 保留作历史对照。
 
 你可以用它判断一台机器值不值得装，找出升级后哪一步出了问题，也可以把自己的硬件适配成果带回社区。**机器还进不了桌面也能用。** 查资料和检查 EFI 都不需要先装应用。
 
@@ -21,7 +21,7 @@
 | 黑屏或卡在进度条 | 记下最后出现的画面、停留时间和上一次改动。可以在另一台电脑上查下一步。 | [按启动阶段排查](docs/TROUBLESHOOTING-PLAYBOOK.md) · [双显卡黑屏](docs/DUAL-GPU.md) |
 | 已经能进桌面 | 逐项核对显示、输入、收音、联网和睡醒。一次只改一项，改完回到原场景复测。 | [显示模式](docs/XE-DISPLAY-MODES.md) · [唤醒记录](docs/WAKE-AUDIT.md) · [可选体检](#tool) |
 
-**先试一次离线排查。** 下载并解压[仓库源码](https://github.com/Audrey-cn/MacField/archive/refs/heads/main.zip)，在包含 `scripts` 的目录里用 Python 3.9 或更高版本运行。第二条模拟你已看到引导画面、接管显示时才黑屏的情况。
+**先试一次离线排查。** 下载并解压[仓库源码](https://github.com/Audrey-cn/MacField/archive/refs/heads/main.zip)，在包含 `scripts` 的目录里用 Python 3.9 或更高版本运行。第二条适用于已看到引导画面、系统接管显示时才黑屏的情况。
 
 ```sh
 python3 -B scripts/macfield.py --matrix
@@ -96,7 +96,19 @@ python3 -B scripts/macfield.py --efi machines/cf-sv9-icl/efi/EFI/OC/config.plist
 
 [下载已脱敏的 EFI 资料](https://github.com/Audrey-cn/MacField/releases/tag/efi-20261231)前先核对主板、面板和系统版本。模板中保留身份占位值，不能直接覆盖日用 EFI。
 
-**来补一块我们手头没有的硬件。** 第 12、14 代 Intel、带内屏的松下笔记本、扩展坞多屏都缺独立实测。已经遇到过的失败和成功一样有用。给出机型、系统构建、接口、实际结果和未测项即可。[提交脱敏案例](https://github.com/Audrey-cn/MacField/issues/new/choose) · [参与开放 PR](https://github.com/Audrey-cn/MacField/pulls) · [贡献如何计入](CONTRIBUTING.md)
+<a id="contribute"></a>
+
+## 用你的机器补上一个答案
+
+有过下面的经历，直接在对应 PR 留下**已有的脱敏观察**就能参与。写清机型、系统构建、接线、看到了什么、哪些没测。无需写代码、改引导或重现故障。
+
+| 你手边的硬件 | 还缺的证据 | 入口 |
+| --- | --- | --- |
+| 第 12 或 14 代 Intel | 最后能进入哪个启动阶段，哪个显卡接口实际出画？ | [#1 · 跨代兼容矩阵](https://github.com/Audrey-cn/MacField/pull/1) |
+| 带内屏的松下笔记本 | 固件、OpenCore、系统桌面，内屏在哪一步变黑？外屏呢？ | [#2 · 内屏与无内屏配置](https://github.com/Audrey-cn/MacField/pull/2) |
+| 扩展坞和多块屏幕 | 直连与接坞时，系统看到几块，真正亮了几块？ | [#3 · 逐屏对照](https://github.com/Audrey-cn/MacField/pull/3) |
+
+独立实测经核实补足空缺、被复现采纳的 Issue、合入本仓或相关上游的 PR 都能计入贡献。若未来推出独立高级模块，合格贡献者可领取对应大版本的个人离线授权。[贡献规则](CONTRIBUTING.md) · [提交其他案例](https://github.com/Audrey-cn/MacField/issues/new/choose)
 
 <a id="tool"></a>
 
