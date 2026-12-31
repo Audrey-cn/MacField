@@ -130,17 +130,38 @@ Check the board, panel and OS version before using [redacted EFI files](https://
 
 <a id="contribute"></a>
 
-## One observation from your hardware can help
+## What happened on your machine?
 
-Reply to the relevant PR with a **redacted observation you already have**. Include the model, OS build, connection, result and anything you couldn't test. No code, boot changes or crash reproduction needed.
+**Your model doesn’t have to be listed.** One display is enough. So is a boot that stopped at OpenCore, or a fix that didn’t work for you. Reply in any thread below with what you already know. No coding, app installation or boot changes required.
 
-| Hardware | Missing evidence | Join the discussion |
-| --- | --- | --- |
-| 12th or 14th generation Intel | How far did it boot? Which GPU and port produced a picture? | [#1 · CPU generation coverage](https://github.com/Audrey-cn/MacField/pull/1) |
-| Panasonic laptop with a built-in panel | Did it go dark in firmware, OpenCore or macOS? What did the external display show? | [#2 · Internal displays](https://github.com/Audrey-cn/MacField/pull/2) |
-| A dock and multiple displays | Compare detected and visible screens, direct and via the dock. | [#3 · Dock comparisons](https://github.com/Audrey-cn/MacField/pull/3) |
+> First time here? Include your hardware family, CPU/GPU, macOS build, connection or workload, what happened and what you couldn’t check. Redact personal and device identifiers. Keep raw logs and complete EFI folders private. Please don’t trigger a black screen or GPU reset again to gather evidence.
 
-Independent tests that fill a verified gap, reproduced and accepted issues, and merged PRs here or upstream earn contribution credit. If a separate premium module ships, qualifying contributors can receive a personal offline license for the corresponding major version. [Contribution policy](CONTRIBUTING.md) · [Report another case](https://github.com/Audrey-cn/MacField/issues/new/choose)
+### 5 PRs open for field reports and code review
+
+| Proposed change | What you can tell us |
+| --- | --- |
+| [#1 · Intel compatibility and EFI](https://github.com/Audrey-cn/MacField/pull/1) | How far did it boot? Which GPU and port produced a picture? Another CPU from the same generation helps too. |
+| [#2 · Laptop panels and backlights](https://github.com/Audrey-cn/MacField/pull/2) | Did the image or backlight disappear in firmware, OpenCore or macOS? All brands, eDP panels and boards used without a panel are welcome. |
+| [#3 · Single or multiple displays](https://github.com/Audrey-cn/MacField/pull/3) | Did HiDPI survive a reconnect, directly or through an adapter? Did moving the brightness slider change the picture? |
+| [#10 · Metal 3 compatibility and performance](https://github.com/Audrey-cn/MacField/pull/10) | Did the same shader return matching results on different GPUs? The PR includes an offline tool to compare existing outputs. |
+| [#11 · Local AI inference](https://github.com/Audrey-cn/MacField/pull/11) | For the same model and quantization, how fast were prompt processing and token generation? If you have one number, tell us which phase it covers. |
+
+### 6 ongoing issues for field reports and counterexamples
+
+| Research topic | One useful observation |
+| --- | --- |
+| [#4 · Hybrid cores and power](https://github.com/Audrey-cn/MacField/issues/4) | How did build time and measured power change when compiling the same project? |
+| [#5 · Hardware video and editing](https://github.com/Audrey-cn/MacField/issues/5) | Did the same clip play, preview in an editor and export? Share existing results only. Keep test holds in place. |
+| [#6 · Sleep and wake](https://github.com/Audrey-cn/MacField/issues/6) | Did the display turn off or did the whole machine sleep? How long did video, input, audio and networking take to return? |
+| [#7 · Apple Continuity](https://github.com/Audrey-cn/MacField/issues/7) | Could AirDrop deliver the file after finding the other device? Reports on Handoff, Universal Control or Sidecar help too. |
+| [#8 · XeControl sharing](https://github.com/Audrey-cn/MacField/issues/8) | Which chips were at each end? How did mirroring, extended desktop, audio or reconnection work out? |
+| [#9 · ARM macOS 27 on Intel](https://github.com/Audrey-cn/MacField/issues/9) | Identify a physical Intel host, emulation or an ARM control. Did you see a user process, sustained graphics or a desktop that accepted input? |
+
+### How contribution credit works
+
+Since MacField first went public, **a merged PR here or in a relevant upstream project, a reproduced and accepted issue, or an independent hardware test that fills a gap after maintainer review** can each qualify. The same result counts once. A new model, connection, OS build or observation period can earn separate credit if it fills a gap. Stars and commit counts don’t qualify.
+
+**All features available through XeControl 2.52.1 (139) and their fixes stay free and unlocked.** If we release a separate premium module, qualifying contributors can send their contribution links privately for authorship verification and receive a free personal offline license for that module’s corresponding major version. No subscription, server or device binding. We haven’t committed to a new module or release date. [Full contribution policy](CONTRIBUTING.md)
 
 <a id="tool"></a>
 
@@ -227,6 +248,14 @@ On the 13900, the backlight was at **100%**, but contrast was **zero**. Raising 
 The native panel on the left plots a rolling 60-second window using sample data. On the right, the enlarged slider shows how one menu bar icon signals an invitation, paused sampling, recording or a display kept awake.
 
 </details>
+
+## Send fixes upstream so the next machine benefits too
+
+“The laptop panel worked in OpenCore and went dark when macOS took over. HDMI stayed on.” That one observation gives the next person with the same laptop a place to start. **If you’ve found the step where things change, we’d love to hear from you.**
+
+If you traced the problem to [WhateverXe](https://github.com/b00t0x/WhateverXe), [llama.cpp](https://github.com/ggml-org/llama.cpp) or another upstream project, check its existing discussions first. Add an independent result or submit a minimal reproduction or fix following that project’s guidelines. Bring the public link and your result back to the [matching thread](#contribute). **A relevant PR merged upstream earns credit here too. There’s no need to submit it twice.**
+
+[Share a field report](#contribute) · [Open an issue](https://github.com/Audrey-cn/MacField/issues/new/choose) · [Propose a change](https://github.com/Audrey-cn/MacField/compare)
 
 ---
 

@@ -1,5 +1,5 @@
 name: Hardware Report (实机反馈)
-description: Intel 10th–14th Gen results, including partial or failed setups / 欢迎成功、部分成功及失败记录
+description: Boot, EFI and hardware observations across Intel generations, including partial results / 不限 Intel 代际，欢迎成功、部分成功及失败记录
 title: "[Hardware] <CPU + Motherboard / Laptop> — macOS <Version>"
 labels: ["hardware-report", "community"]
 body:
@@ -12,7 +12,7 @@ body:
   - type: input
     id: hardware
     attributes:
-      label: CPU, iGPU & Motherboard / Laptop
+      label: CPU, GPU and board or computer model / 处理器、显卡与主板或整机型号
       placeholder: "e.g., i7-13700K (UHD 770) + MSI PRO Z690-A DDR4 / ThinkPad T14 Gen 2"
     validations:
       required: true
@@ -26,7 +26,7 @@ body:
   - type: checkboxes
     id: features
     attributes:
-      label: Verified Working Capabilities
+      label: Verified working capabilities (optional) / 已验证可用的功能（选填）
       options:
         - label: WhateverXe iGPU Acceleration (Metal 2 / Metal 3)
         - label: Adaptive VRAM Scaling (-wex-vram-auto)
@@ -43,15 +43,15 @@ body:
     attributes:
       label: Verified results from the target machine
       description: Share only reviewed excerpts. Remove serial numbers, UUIDs, license keys, network addresses, usernames and paths. Keep raw evidence and EFI backups private.
-      placeholder: 版本、实测结果和未测项。仅贴脱敏摘要，勿上传原始日志、密钥或私人资料。
+      placeholder: 最后能看到哪个启动画面，哪块显卡的哪个接口有画面，内屏背光和外屏是否正常，还有哪些未测？仅贴脱敏摘要。
     validations:
       required: true
   - type: textarea
     id: coverage
     attributes:
       label: Independent observations / 独立实测补充
-      description: If applicable, link the earlier report and describe the new coverage. Include dock model and ports per screen, days observed and overnight wake results, or each Mac's chip, OS build and role in Intel to Apple silicon sharing.
-      placeholder: 关联报告与新增覆盖范围、扩展坞和逐屏接线、观察天数与隔夜唤醒结果，或 Intel 与 Apple 芯片两端的系统构建和角色。
+      description: Link any related case or upstream work. Did a different board, panel, connection, OS build or observation period change the result?
+      placeholder: 可附关联案例或上游链接，说明换了主板、面板、接线、系统构建或观察时长后有什么不同。
   - type: textarea
     id: notes
     attributes:

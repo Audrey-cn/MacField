@@ -19,9 +19,9 @@ Share a minimal redacted reproduction, including the OS build, device family, co
 
 ## 实机征集 / Hardware reports
 
-欢迎提交成功、部分成功和失败的观察。请用[问题表单](https://github.com/Audrey-cn/MacField/issues/new/choose)记录扩展坞和多屏接线、跨日驻留或唤醒、Intel 与 Apple 芯片 Mac 之间的互联。标明版本、每端芯片、观察时长、实际结果和未测项。仅记录已有观察，保留停测保护。无需触发 GPU 重置、改引导或重复故障。
+找一个[对应的讨论](https://github.com/Audrey-cn/MacField#contribute)直接回复，或用[问题表单](https://github.com/Audrey-cn/MacField/issues/new/choose)提交新案例。不限机型，只有内屏或一块直连屏也能参加。标明版本、芯片、使用场景、观察时长、实际结果和未测项。成功、部分成功、失败都欢迎。只记录已有观察，保留停测保护。无需触发 GPU 重置、改引导或重复故障。
 
-Use the [issue forms](https://github.com/Audrey-cn/MacField/issues/new/choose) for dock and multi-display setups, overnight sessions or wake, and connections between Intel and Apple silicon Macs. Include versions, chips at both ends, duration, results and gaps. Successes, partial results and failures are welcome. Report existing observations only. Keep holds in place. No GPU reset, boot changes or fault reproduction are required.
+Reply in a [matching thread](https://github.com/Audrey-cn/MacField/blob/main/README.en.md#contribute) or use the [issue forms](https://github.com/Audrey-cn/MacField/issues/new/choose) for a new case. Any model is welcome, including laptops with only a built-in panel or setups with a single directly connected display. Include versions, chips, setup, duration, results and gaps. Successes, partial results and failures are welcome. Report existing observations only. Keep holds in place. No GPU reset, boot changes or fault reproduction are required.
 
 ## 贡献记录 / Contribution records
 

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="README.en.md">English</a>　 ·　 <a href="#start">从这里开始</a>　 ·　 <a href="#agent">交给 Agent</a>　 ·　 <a href="#work">技术突破</a>　 ·　 <a href="#metal3">Metal 3</a>　 ·　 <a href="#open">尚待攻克</a>　 ·　 <a href="#contribute">参与实测</a>　 ·　 <a href="#tool">桌面辅助工具</a>
+  <a href="README.en.md">English</a>　 ·　 <a href="#start">从这里开始</a>　 ·　 <a href="#agent">交给 Agent</a>　 ·　 <a href="#work">技术突破</a>　 ·　 <a href="#metal3">Metal 3</a>　 ·　 <a href="#open">尚待攻克</a>　 ·　 <a href="#contribute">参与贡献</a>　 ·　 <a href="#tool">桌面辅助工具</a>
 </p>
 
 **MacField 是一个研究黑苹果硬件兼容性的开发仓库。** 我们在 Intel 电脑上运行 **macOS 26 Tahoe**，从 OpenCore 引导一路查到[Metal 3 图形加速与本地推理](#metal3)、大小核调度、功耗、内屏和睡眠唤醒。仓库按机型整理 EFI 配置、驱动补丁、失败现象和恢复方法。macOS 15 保留作历史对照。
@@ -132,15 +132,36 @@ python3 -B scripts/macfield.py --efi machines/cf-sv9-icl/efi/EFI/OC/config.plist
 
 ## 用你的机器补上一个答案
 
-有过下面的经历，直接在对应 PR 留下**已有的脱敏观察**就能参与。写清机型、系统构建、接线、看到了什么、哪些没测。无需写代码、改引导或重现故障。
+**机型没列出来也欢迎。** 只有一块屏、刚走到 OpenCore，或试过一个没奏效的办法，都可以在下面的讨论里直接回复。无需写代码、安装 XeControl 或改动引导。
 
-| 你手边的硬件 | 还缺的证据 | 入口 |
-| --- | --- | --- |
-| 第 12 或 14 代 Intel | 最后能进入哪个启动阶段，哪个显卡接口实际出画？ | [#1 · 跨代兼容矩阵](https://github.com/Audrey-cn/MacField/pull/1) |
-| 带内屏的松下笔记本 | 固件、OpenCore、系统桌面，内屏在哪一步变黑？外屏呢？ | [#2 · 内屏与无内屏配置](https://github.com/Audrey-cn/MacField/pull/2) |
-| 扩展坞和多块屏幕 | 直连与接坞时，系统看到几块，真正亮了几块？ | [#3 · 逐屏对照](https://github.com/Audrey-cn/MacField/pull/3) |
+> 第一次参与？写下「机型与 CPU/GPU · macOS 构建号 · 接线或使用场景 · 实际看到的结果 · 还没测什么」。已有的脱敏观察就够了。请勿贴原始日志、完整 EFI 或设备标识，也不要为了复测再次触发黑屏或 GPU 重置。
 
-独立实测经核实补足空缺、被复现采纳的 Issue、合入本仓或相关上游的 PR 都能计入贡献。若未来推出独立高级模块，合格贡献者可领取对应大版本的个人离线授权。[贡献规则](CONTRIBUTING.md) · [提交其他案例](https://github.com/Audrey-cn/MacField/issues/new/choose)
+### 5 个 PR，欢迎实测和代码评审
+
+| 正在改进的工具 | 你能帮忙回答的问题 |
+| --- | --- |
+| [#1 · Intel 跨代兼容与 EFI](https://github.com/Audrey-cn/MacField/pull/1) | 最后能看到哪个启动画面？哪块显卡的哪个接口能出画？同代不同型号也有用。 |
+| [#2 · 笔记本内屏与背光](https://github.com/Audrey-cn/MacField/pull/2) | 从固件、OpenCore 到桌面，哪一步丢了图像或背光？各品牌内屏、eDP 和拆屏改装机都欢迎。 |
+| [#3 · 单屏与多屏管理](https://github.com/Audrey-cn/MacField/pull/3) | 直连或经过转接后，HiDPI 档位还在吗？亮度条动了，屏幕真的变亮了吗？ |
+| [#10 · Metal 3 兼容与性能](https://github.com/Audrey-cn/MacField/pull/10) | 同一个着色器在不同 GPU 上的输出是否一致？可以用 PR 里的离线工具比对已有结果。 |
+| [#11 · 本地 AI 推理速度](https://github.com/Audrey-cn/MacField/pull/11) | 同一模型和量化下，读入提示和逐个生成分别有多快？只有一个数字也可注明阶段。 |
+
+### 6 个长期 Issue，欢迎补充案例和反例
+
+| 研究方向 | 一条有用的观察 |
+| --- | --- |
+| [#4 · 大小核调度与功耗](https://github.com/Audrey-cn/MacField/issues/4) | 同一份工程编译完，耗时和实际功耗各变了多少？ |
+| [#5 · 硬件编解码与剪辑](https://github.com/Audrey-cn/MacField/issues/5) | 同一段素材能播放，剪辑预览和导出也顺利吗？只收已有结果，请保留停测保护。 |
+| [#6 · 睡眠与唤醒](https://github.com/Audrey-cn/MacField/issues/6) | 息屏还是整机睡眠？唤醒后，画面、键鼠、声音和网络多久回来？ |
+| [#7 · macOS 原生互通](https://github.com/Audrey-cn/MacField/issues/7) | 隔空投送能看到对方，文件也收到了吗？接力、通用控制、随航任选一项。 |
+| [#8 · XeControl 多端互联](https://github.com/Audrey-cn/MacField/issues/8) | 两端各用什么芯片？镜像、扩展、声音或断线恢复，哪一步顺利，哪一步卡住？ |
+| [#9 · 在 Intel 上运行 ARM macOS 27](https://github.com/Audrey-cn/MacField/issues/9) | 请区分真实 Intel 宿主、模拟环境和 ARM 对照。看到了用户进程、持续出画，还是已经能操作桌面？ |
+
+### 贡献如何认定？
+
+从 MacField 首次公开起，**本仓或相关上游合入的 PR、经复现并采纳的 Issue、经维护者核实填补空缺的独立实测**，任一项都能获得贡献资格。同一结果只记一次。新机型、接线、系统构建或观察时长补足了空缺，可以单独认定。Star 和提交次数不计入资格。
+
+**XeControl 2.52.1（139）及此前已有功能和对应修复持续免费，无需激活。** 若未来推出独立高级模块，符合条件的贡献者可私下提供贡献链接，核验作者身份后免费领取该模块对应大版本的个人离线授权。无订阅、无需服务器、不绑定设备。新模块和发布时间尚未确定。[完整贡献规则](CONTRIBUTING.md)
 
 <a id="tool"></a>
 
@@ -227,6 +248,14 @@ Apple 芯片上的报告只作对照。应用不会替你改引导或安装上�
 左侧用示例数据演示原生性能面板最近 60 秒的变化。右侧把同一枚菜单栏图标的五种状态放在一起对比，右上角的滑钮会随邀请、暂停、记录和常亮状态变化。
 
 </details>
+
+## 把修复带回上游，让下一台机器也能用上
+
+「OpenCore 里内屏还亮着，进系统才黑，外接 HDMI 一直正常。」这样一句话，就能帮下一位拿到同款笔记本的人缩小排查范围。**哪怕只找到了故障出现的那一步，也欢迎你写下来。**
+
+如果问题出在 [WhateverXe](https://github.com/b00t0x/WhateverXe)、[llama.cpp](https://github.com/ggml-org/llama.cpp) 等上游项目，欢迎先查已有讨论，补一组独立对照，或按项目规范提交最小复现或修复。把公开链接和你机器上的结果贴回[对应讨论](#contribute)。**上游合入的相关 PR 在这里同样算贡献，无需重复提交。**
+
+[分享一次实测](#contribute) · [报告新问题](https://github.com/Audrey-cn/MacField/issues/new/choose) · [提交改进](https://github.com/Audrey-cn/MacField/compare)
 
 ---
 

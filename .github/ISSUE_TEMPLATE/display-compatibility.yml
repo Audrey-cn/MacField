@@ -1,14 +1,14 @@
 name: Display compatibility (显示兼容性)
-description: Share a working, partial or failed XeControl display setup. English or Chinese is welcome.
+description: Report one or more displays, with or without XeControl / 内屏、直连、转接和扩展坞均可，单屏也欢迎
 title: "[Display] "
 body:
   - type: markdown
     attributes:
       value: |
-        One setup per report helps others reproduce the result. Use **Display A** and **Display B**.
+        A single built-in or external screen is enough. For multiple screens, label each one by position or letter.
         Report what you already observed. Stop if a screen goes blank, the GPU resets or recovery fails. Do not retry.
         If the app shows a hold, leave it in place. No new hardware changes or attachments are needed.
-        请注明扩展坞型号、多屏接线、各屏表现及观察时长。遇到黑屏、重置或恢复失败立即停止，保留停测保护。
+        单屏只需写这一块的接线和表现。多屏请逐屏说明，用到扩展坞再写型号。遇到黑屏、重置或恢复失败立即停止，保留停测保护。
         **请勿上传原始日志、序列号、设备标识或未脱敏截图。**
   - type: dropdown
     id: outcome
@@ -41,9 +41,9 @@ body:
   - type: input
     id: platform
     attributes:
-      label: XeControl version, macOS build and hardware / 版本与硬件
-      description: Include the app build or commit and CPU or chip. Add the GPU driving the output if known.
-      placeholder: "XeControl [build], macOS [version and build], Intel [CPU] + [GPU] or Apple [chip]"
+      label: macOS build and hardware / 系统构建与硬件
+      description: Include your CPU or chip and the GPU driving the output if known. Add the XeControl version only if you used it.
+      placeholder: "macOS [version and build], Intel [CPU] + [GPU] or Apple [chip]"
     validations:
       required: true
   - type: textarea
@@ -51,7 +51,7 @@ body:
     attributes:
       label: Display and connection / 屏幕与连接方式
       description: Include each model, port, cable, dock or adapter, resolution, refresh rate and scaling if known. For identical panels, identify them by position. Omit serial numbers and IDs.
-      placeholder: "Display A, external via USB-C dock to HDMI, 3840 × 2160 at 60 Hz, looks like 1920 × 1080. Display B, built-in."
+      placeholder: "Single external display, direct HDMI, 1920 × 1200 at 60 Hz, USB-C power."
     validations:
       required: true
   - type: textarea
@@ -71,8 +71,8 @@ body:
     id: coverage
     attributes:
       label: Independent observations / 独立实测补充
-      description: If applicable, link the earlier report and describe the new coverage. Include dock model and ports per screen, days observed and overnight wake results, or each Mac's chip, OS build and role in Intel to Apple silicon sharing.
-      placeholder: 关联报告与新增覆盖范围、扩展坞和逐屏接线、观察天数与隔夜唤醒结果，或 Intel 与 Apple 芯片两端的系统构建和角色。
+      description: Link any related case or upstream work and describe what new observation your setup adds.
+      placeholder: 可附关联案例或上游链接，说明不同面板、接线、系统构建或观察时长下的结果。
   - type: input
     id: credit
     attributes:
