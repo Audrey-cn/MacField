@@ -1,22 +1,46 @@
-<img src="tools/XeControl/Artwork/XeControl-A3.png" width="86" align="right" alt="XeControl">
+<p align="center">
+  <img src="docs/media/hero-en.png" width="100%" alt="MacField · XeControl and macOS hardware diagnostics on Intel">
+</p>
 
-# MacField
+<p align="center">
+  <a href="README.md">简体中文</a>　 ·　 <a href="tools/XeControl/README.md"><b>Build XeControl</b></a>　 ·　 <a href="https://github.com/Audrey-cn/MacField/releases/tag/efi-20261231"><b>Download EFI</b></a>　 ·　 <a href="docs/CASES.md">Tested hardware</a>　 ·　 <a href="docs/TROUBLESHOOTING-PLAYBOOK.md">Troubleshooting</a>
+</p>
 
-**Diagnose a Mac hardware problem and verify the fix.**
+**Your external display went dim after wake. Did the brightness change, did the color profile switch, or did macOS lose track of the panel?**<br>
+Inspect each display in **XeControl**, then use **MacField** to compare observations and verify a fix on the same hardware.
 
-[简体中文](README.md) · [Tested hardware](docs/CASES.md) · [Troubleshooting](docs/TROUBLESHOOTING-PLAYBOOK.md) · [EFI downloads](https://github.com/Audrey-cn/MacField/releases/tag/efi-20261231) · [Contribute](CONTRIBUTING.md)
+[![XeControl showing display settings, resolution, HiDPI, brightness and refresh rate for two displays](docs/media/graphics-en.png)](docs/XE-DISPLAY-MODES.md)
 
-XeControl collects local evidence and manages hardware. MacField compares a report with an offline copy of your EFI, identifies the next thing to check and explains how to verify a recovery. Most detailed field notes and CLI messages are in Chinese.
+<p align="center"><sub>Native XeControl views with example devices and scenes　 ·　 <a href="docs/media/overview-en.png">System overview</a>　 ·　 <a href="docs/XE-DISPLAY-MODES.md">Display guide</a></sub></p>
 
-The current baseline is **macOS 26 Tahoe on Intel**. macOS 15 serves as a historical comparison. The next [research goal](TODO.md) is an ARM macOS 27 guest on an Intel host. A working desktop on that host remains unverified.
+<details>
+<summary>See the saved Desk and Reading scenes</summary>
 
-## Where to start
+![Wide XeControl window with display controls and saved scenes side by side](docs/media/scenes-en.png)
 
-- **No desktop** — Run the second command on another computer with Python 3. Start with the [last visible boot stage](docs/TROUBLESHOOTING-PLAYBOOK.md).
-- **A device stopped working** — [Build XeControl](tools/XeControl/README.md) and export a compact report. Compare observations from the same machine before and after the fault.
-- **Changing your boot configuration** — [Back up and verify your recovery path](docs/EFI-ROLLBACK.md) first. Check drivers, versions, ACPI and USB mapping on a copy.
+Save a display arrangement and mode for each setup. Preview a scene before applying it. If you do not confirm within 15 seconds, the previous setup returns.
 
-Run from the root of this checkout. Only the last command needs your own files.
+</details>
+
+## A glance at the menu bar
+
+<p align="center">
+  <img src="docs/media/metrics-en.gif" width="48%" alt="Native CPU, GPU, memory and network charts updating from sample readings">
+  &nbsp;
+  <img src="docs/media/status-en.gif" width="48%" alt="The slider mark changes for incoming invitations, paused sampling, recording and keeping the display awake">
+</p>
+
+The native panel on the left plots a rolling 60-second window using sample data. On the right, the enlarged slider shows how one menu bar icon signals an invitation, paused sampling, recording or a display kept awake.
+
+## Find a starting point
+
+| Symptom | First check |
+| --- | --- |
+| No desktop | Use Python 3 on a second machine and start from the [last visible boot stage](docs/TROUBLESHOOTING-PLAYBOOK.md). |
+| Desktop shrinks into a corner after wake | Check the [system wake record](docs/WAKE-AUDIT.md), logical resolution, rendered pixels and visible panel edges. |
+| A device disappears after an EFI update | [Back up the working EFI](docs/EFI-ROLLBACK.md). Review ACPI, USB mapping, dependencies and [loaded driver versions](docs/EFI-MANAGER.md). |
+
+Run these commands from the repository root. Only the third needs your own files. Most field notes and CLI output are in Chinese.
 
 ```sh
 python3 -B scripts/macfield.py --matrix
@@ -24,9 +48,22 @@ python3 -B scripts/macfield.py --boot-stage graphics
 python3 -B scripts/macfield.py --report report.zip --efi ./backup/EFI
 ```
 
-The CLI reads local files. Pass a complete EFI directory for payload checks. A matching template cannot establish which partition actually booted your computer.
+<details>
+<summary>Try the SV9 example without a diagnostic report</summary>
+
+```sh
+python3 -B scripts/macfield.py --efi machines/cf-sv9-icl/efi/EFI/OC/config.plist --darwin 24.6.0
+```
+
+Look for `template-identity`. The template still uses identity placeholders. A single plist is sufficient to inspect settings. Pass a complete EFI directory to check the referenced files as well. Neither check establishes which partition booted the machine.
+
+The CLI only reads local files. See the [field guide](docs/REPRODUCE-FROM-SCRATCH.md) for the steps to reproduce and verify a recovery.
+
+</details>
 
 ## Hardware
+
+The baseline is **macOS 26 Tahoe on Intel**. macOS 15 is a historical comparison. Next we will investigate an ARM macOS 27 guest on an Intel host. A working desktop on that host [remains unverified](TODO.md).
 
 | System | Evidence and limitations | Resources |
 | --- | --- | --- |

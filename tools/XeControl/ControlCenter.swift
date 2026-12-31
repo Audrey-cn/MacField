@@ -23,7 +23,7 @@ enum SectionTab: String, CaseIterable, Hashable, Identifiable {
 
     static func metricIcon(_ key:String)->String {
         switch key {
-        case "icon","cpu": "cpu"
+        case "cpu": "cpu"
         case "gpu": "square.3.layers.3d"
         case "memory","ram": "memorychip"
         case "temp": "thermometer.medium"

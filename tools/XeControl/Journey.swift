@@ -255,6 +255,39 @@ private struct MenuCustomization: View {
     }
 }
 
+// A monochrome silhouette of the two rails on the app icon. The upper
+// slider doubles as the state indicator. Coordinates are in an 18 pt square.
+enum XeMenuMark {
+    static func draw(state: String?) {
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSColor.black.set()
+        let track = NSBezierPath()
+        track.lineWidth = 2.7
+        track.lineCapStyle = .round
+        func rail(_ x: CGFloat, _ y: CGFloat, _ a: CGFloat, _ b: CGFloat) {
+            track.move(to: NSPoint(x: x, y: y))
+            track.line(to: NSPoint(x: a, y: b))
+        }
+        rail(3, 15, 6.15, 11.85)
+        rail(11.85, 6.15, 15, 3)
+        let mark = state == "bell.badge.fill" ? "bell.fill" : state
+        if let mark, let symbol = NSImage(systemSymbolName: mark, accessibilityDescription: nil) {
+            rail(3, 3, 9, 9)
+            track.stroke()
+            let box = NSRect(x: 9, y: 9, width: 9, height: 9)
+            symbol.draw(in: box)
+        } else {
+            rail(3, 3, 15, 15)
+            track.stroke()
+            let dial = NSRect(x: 9.25, y: 9.25, width: 6.5, height: 6.5)
+            NSBezierPath(ovalIn: dial).fill()
+            NSBezierPath(ovalIn: dial.insetBy(dx: 1.75, dy: 1.75)).addClip()
+            dial.fill(using: .clear)
+        }
+    }
+}
+
 @MainActor final class ExitReview: NSObject, NSApplicationDelegate, NSMenuDelegate {
     weak var center: ControlCenter?
     private var statusItem: NSStatusItem?
@@ -493,10 +526,7 @@ private struct MenuCustomization: View {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
         let symbolConfig = NSImage.SymbolConfiguration(pointSize: 11, weight: .medium)
-        // Use the chip as the CPU label too, so it only appears once in the strip.
-        let leading = SectionTab.metricIcon("icon")
-        let chipLabelsCPU = keys.first == "cpu"
-        let prefix: CGFloat = chipLabelsCPU ? 4 : 22
+        let prefix: CGFloat = 22
         let columns = keys.map { key -> (icon: NSImage?, value: NSAttributedString, width: CGFloat) in
             let symbol = key == "net" ? "arrow.down" : SectionTab.metricIcon(key)
             let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
@@ -509,25 +539,12 @@ private struct MenuCustomization: View {
             let text = NSAttributedString(string: value, attributes: attributes)
             return (icon, text, max(width, ceil(text.size().width)))
         }
-        let badge = NSImage(systemSymbolName: leading, accessibilityDescription: nil)
         let width = max(18,prefix + columns.reduce(CGFloat.zero) { $0 + $1.width + 24 } - 9)
         let image = NSImage(size: NSSize(width: width, height: 18), flipped: false) { _ in
-            badge?.draw(in: NSRect(x: 0, y: 1, width: 16, height: 16))
-            if let state {
-                // A small cutout separates the state mark from the template chip.
-                let corner = NSRect(x: 9, y: 10, width: 8, height: 8)
-                NSGraphicsContext.saveGraphicsState()
-                NSBezierPath(ovalIn:corner.insetBy(dx:-1,dy:-1)).addClip()
-                corner.insetBy(dx:-1,dy:-1).fill(using:.clear)
-                NSGraphicsContext.restoreGraphicsState()
-                let mark = state == "bell.badge.fill" ? "bell.fill" : state
-                NSImage(systemSymbolName:mark, accessibilityDescription:nil)?.draw(in:corner)
-            }
+            XeMenuMark.draw(state: state)
             var x = prefix
-            for (index, column) in columns.enumerated() {
-                if index != 0 || !chipLabelsCPU {
-                    column.icon?.draw(in: NSRect(x: x, y: 3, width: 12, height: 12))
-                }
+            for column in columns {
+                column.icon?.draw(in: NSRect(x: x, y: 3, width: 12, height: 12))
                 let textSize = column.value.size()
                 let textWidth = ceil(textSize.width)
                 column.value.draw(in: NSRect(x: x + 15 + floor((column.width - textWidth) / 2),

@@ -14,3 +14,11 @@ bash build.sh --dev
 The script builds for the host architecture and prints the `.cache/dev-*` directory containing the ad hoc signed `XeControl.app` and `xecontrol`. Run `./xecontrol checkup --json` there to export a checkup. This preview omits the private updater, CCS unlock library and media helpers. Hardware features depend on the device and drivers. Review reports and remove personal information before opening a public issue.
 
 [MacField · Issues](https://github.com/Audrey-cn/MacField/issues)
+
+## 界面与图标 / Interface and artwork
+
+[图形与显示](../../docs/media/graphics-zh.png) · [本机概览](../../docs/media/overview-zh.png) · [Display controls](../../docs/media/graphics-en.png) · [System overview](../../docs/media/overview-en.png)
+
+应用图标使用[玻璃版](Artwork/XeControl-A2.png)，16 点使用[扁平版](Artwork/XeControl-A1.png)。在此目录运行 `swift scripts/make-icon.swift` 可重新打包十种尺寸。菜单栏采用 [Journey.swift](Journey.swift) 中的单色滑轨，右上角显示状态。界面截图和动图使用示例数据。
+
+The app uses the glass design, with a flatter mark for 16-point slots. Run `swift scripts/make-icon.swift` here to regenerate the ten icon representations. The menu bar draws a separate monochrome mark with a state indicator. Screenshots and animations use sample data.

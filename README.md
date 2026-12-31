@@ -1,25 +1,46 @@
-<img src="tools/XeControl/Artwork/XeControl-A3.png" width="86" align="right" alt="XeControl">
+<p align="center">
+  <img src="docs/media/hero-zh.png" width="100%" alt="MacField · XeControl 与 Intel 平台的 macOS 硬件诊断和兼容手册">
+</p>
 
-# MacField
+<p align="center">
+  <a href="README.en.md">English</a>　 ·　 <a href="tools/XeControl/README.md"><b>构建 XeControl</b></a>　 ·　 <a href="https://github.com/Audrey-cn/MacField/releases/tag/efi-20261231"><b>下载 EFI</b></a>　 ·　 <a href="docs/CASES.md">实测机型</a>　 ·　 <a href="docs/TROUBLESHOOTING-PLAYBOOK.md">排查故障</a>
+</p>
 
-**从一份本机体检，到一次能复现的硬件修复。**
+**合盖再打开，外屏变暗了。到底是亮度、色彩，还是系统没认出这块屏？**<br>
+用 **XeControl** 查看每块屏幕的状态，用 **MacField** 对比变化，再按机型找到可验证的恢复步骤。
 
-[English](README.en.md) · [实测机型](docs/CASES.md) · [排障手册](docs/TROUBLESHOOTING-PLAYBOOK.md) · [EFI 下载](https://github.com/Audrey-cn/MacField/releases/tag/efi-20261231) · [参与验证](CONTRIBUTING.md)
+[![XeControl 图形与显示页，内外屏独立的分辨率、HiDPI、刷新率和亮度](docs/media/graphics-zh.png)](docs/XE-DISPLAY-MODES.md)
 
-遇到黑屏、睡醒后外设消失，或换了 EFI 却不知道哪个驱动生效，可以从这里开始。**XeControl** 在 Mac 上采集状态和管理硬件。**MacField** 用本地报告、EFI 副本和实机记录，帮助你决定先查哪一步、如何验证和何时回退。
+<p align="center"><sub>XeControl 原生界面 · 示例设备与场景　　<a href="docs/media/overview-zh.png">查看本机概览</a>　　<a href="docs/XE-DISPLAY-MODES.md">逐屏管理指南</a></sub></p>
 
-当前主线是 Intel 上的 **macOS 26 Tahoe**。macOS 15 仅作历史对照。下一阶段研究在 Intel 宿主上运行 ARM 版 macOS 27，[完整桌面仍待验证](TODO.md)。
+<details>
+<summary>展开查看办公桌与阅读场景</summary>
 
-## 从你的情况开始
+![XeControl 宽屏布局，左侧显示器设置与右侧场景预览](docs/media/scenes-zh.png)
 
-| 当前情况 | 下一步 |
+保存常用的屏幕排列和显示模式。切换时先预览，15 秒内没有确认就自动还原。
+
+</details>
+
+## 菜单栏里的实时变化
+
+<p align="center">
+  <img src="docs/media/metrics-zh.gif" width="48%" alt="原生菜单面板演示，CPU、GPU、内存和上下行网速随样本更新">
+  &nbsp;
+  <img src="docs/media/status-zh.gif" width="48%" alt="交叉滑轨图标在日常、收到投屏邀请、暂停、记录与屏幕常亮五种状态间切换">
+</p>
+
+左侧用示例数据演示原生性能面板最近 60 秒的变化。右侧把同一枚菜单栏图标的五种状态放在一起对比，右上角的滑钮会随邀请、暂停、记录和常亮状态变化。
+
+## 选一条排查路径
+
+| 你看到的现象 | 从哪里开始 |
 | --- | --- |
-| 进不了桌面 | 在另一台有 Python 3 的机器上运行下方第二条命令。按[最后可见画面](docs/TROUBLESHOOTING-PLAYBOOK.md)缩小范围。 |
-| 能登录，硬件表现异常 | [本地构建 XeControl](tools/XeControl/README.md)，导出精简诊断报告。对比故障前后同一台机器的状态。 |
-| 准备改引导 | 先做[可验证的备份](docs/EFI-ROLLBACK.md)，再检查副本里的驱动、版本、ACPI 和 USB 映射。 |
-| 想复现实验 | 从[复现指南](docs/REPRODUCE-FROM-SCRATCH.md)开始，记录系统构建号、显卡、接线和回退结果。 |
+| 黑屏，进不了桌面 | 在另一台有 Python 3 的电脑上，从[最后可见画面](docs/TROUBLESHOOTING-PLAYBOOK.md)开始定位。 |
+| 睡醒后画面缩在左上角 | 先核对[整机唤醒记录](docs/WAKE-AUDIT.md)，对比桌面尺寸、渲染像素与实屏边缘。 |
+| 更新 EFI 后外设消失 | [备份现有引导](docs/EFI-ROLLBACK.md)，在副本上检查驱动、ACPI 和 USB 映射，再核对[实际加载的版本](docs/EFI-MANAGER.md)。 |
 
-在仓库根目录运行，前两条无需本机报告。第三条请替换成自己的文件路径。
+在仓库根目录试一下。前两条无需连接故障机器，第三条请换成自己的报告和 EFI 路径。
 
 ```sh
 python3 -B scripts/macfield.py --matrix
@@ -27,9 +48,22 @@ python3 -B scripts/macfield.py --boot-stage graphics
 python3 -B scripts/macfield.py --report report.zip --efi ./backup/EFI
 ```
 
-诊断脚本只读本地文件。仓库里的模板可用于对照。要检查文件是否齐全，请明确传入完整的 EFI 副本。模式匹配无法证明本次实际从哪个分区启动。
+<details>
+<summary>没有诊断报告？用仓库里的 SV9 配置试一次</summary>
+
+```sh
+python3 -B scripts/macfield.py --efi machines/cf-sv9-icl/efi/EFI/OC/config.plist --darwin 24.6.0
+```
+
+输出中的 `template-identity` 表示配置仍含身份占位值。单个 plist 只能核对设置。传入完整的 EFI 副本后，工具才会检查关联文件是否齐全。两种检查都无法证明机器实际从哪个分区启动。
+
+诊断脚本只读本地文件。对照故障前后和恢复后的三份报告，见[复现指南](docs/REPRODUCE-FROM-SCRATCH.md)和[排障手册](docs/TROUBLESHOOTING-PLAYBOOK.md)。
+
+</details>
 
 ## 硬件资料
+
+当前主线为 Intel 上的 **macOS 26 Tahoe**，macOS 15 仅作历史对照。下一阶段将研究在 Intel 宿主上运行 ARM 版 macOS 27，[完整桌面仍待验证](TODO.md)。
 
 | 机型 | 已有证据和已知限制 | 入口 |
 | --- | --- | --- |
