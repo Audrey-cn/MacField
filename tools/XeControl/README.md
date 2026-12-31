@@ -17,7 +17,7 @@ The script builds for the host architecture and prints the `.cache/dev-*` direct
 
 ## 界面与图标 / Interface and artwork
 
-[图形与显示](../../docs/media/graphics-zh.png) · [本机概览](../../docs/media/overview-zh.png) · [Display controls](../../docs/media/graphics-en.png) · [System overview](../../docs/media/overview-en.png)
+[多端互联](../../docs/media/connectivity-zh.png) · [图形与显示](../../docs/media/graphics-zh.png) · [本机概览](../../docs/media/overview-zh.png) · [Device Hub](../../docs/media/connectivity-en.png) · [Display controls](../../docs/media/graphics-en.png) · [System overview](../../docs/media/overview-en.png)
 
 应用图标使用[玻璃版](Artwork/XeControl-A2.png)，16 点使用[扁平版](Artwork/XeControl-A1.png)。在此目录运行 `swift scripts/make-icon.swift` 可重新打包十种尺寸。菜单栏采用 [Journey.swift](Journey.swift) 中的单色滑轨，右上角显示状态。界面截图和动图使用示例数据。
 

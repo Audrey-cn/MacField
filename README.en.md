@@ -6,6 +6,13 @@
   <a href="README.md">简体中文</a>　 ·　 <a href="tools/XeControl/README.md"><b>Build XeControl</b></a>　 ·　 <a href="https://github.com/Audrey-cn/MacField/releases/tag/efi-20261231"><b>Download EFI</b></a>　 ·　 <a href="docs/CASES.md">Tested hardware</a>　 ·　 <a href="docs/TROUBLESHOOTING-PLAYBOOK.md">Troubleshooting</a>
 </p>
 
+**Use another Mac as a second display**<br>
+Open **Device Hub** in **XeControl** and choose a Mac on your local network. Select **Mirror** to share a window, a region or the main screen. Select **Extend** to move windows onto the other Mac. Sharing starts after the invitation is accepted.
+
+![XeControl Device Hub showing a MacBook Air, a Mac mini and an HDMI display with Extend selected](docs/media/connectivity-en.png)
+
+<p align="center"><sub>Native UI with sample devices. Switch a wired HDMI display between Mirror and Extend on its card. Choose audio output under Sound.</sub></p>
+
 **Your external display went dim after wake. Did the brightness change, did the color profile switch, or did macOS lose track of the panel?**<br>
 Inspect each display in **XeControl**, then use **MacField** to compare observations and verify a fix on the same hardware.
 

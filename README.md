@@ -6,6 +6,13 @@
   <a href="README.en.md">English</a>　 ·　 <a href="tools/XeControl/README.md"><b>构建 XeControl</b></a>　 ·　 <a href="https://github.com/Audrey-cn/MacField/releases/tag/efi-20261231"><b>下载 EFI</b></a>　 ·　 <a href="docs/CASES.md">实测机型</a>　 ·　 <a href="docs/TROUBLESHOOTING-PLAYBOOK.md">排查故障</a>
 </p>
 
+**把另一台 Mac 当作第二块屏幕**<br>
+在 **XeControl → 多端互联** 里，找到同一局域网的 Mac。选「镜像」共享窗口、区域或整个主屏幕，选「扩展」把窗口拖到另一台 Mac。对方接受邀请后才会显示画面。
+
+![XeControl 多端互联，MacBook Air、Mac mini 和 HDMI 外屏并排显示，外屏处于扩展模式](docs/media/connectivity-zh.png)
+
+<p align="center"><sub>原生界面 · 示例设备　　直连的 HDMI 外屏可在卡片上切换镜像和扩展，声音输出在右上角选择。</sub></p>
+
 **合盖再打开，外屏变暗了。到底是亮度、色彩，还是系统没认出这块屏？**<br>
 用 **XeControl** 查看每块屏幕的状态，用 **MacField** 对比变化，再按机型找到可验证的恢复步骤。
 
