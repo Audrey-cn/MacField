@@ -38,8 +38,18 @@ def match(cpu: str, gpus: list[str], os_major: int, build: str = "") -> dict:
     sku = model[2].upper()
     if generation == 10 and re.fullmatch(r"I[3579]-10\d{2}G[147]", sku):
         result["family"] = "Ice Lake"
-    cases = [row for row in rows() if row["cpu"].upper() == sku]
+    matrix = rows()
+    cases = [row for row in matrix if row["cpu"].upper() == sku]
     if not cases:
+        known_generation = any(row["generation"] == generation for row in matrix)
+        result["sampleRequest"] = dict(
+            reason="cpu-untested" if known_generation else "generation-untested",
+            fields=["model", "cpu", "gpus", "osBuild", "connector", "duration",
+                    "observedResult", "untestedItems"],
+            guidance="CONTRIBUTING.md",
+            existingObservationsOnly=True,
+            redactedExcerptOnly=True,
+        )
         return result
     result["family"] = cases[0]["family"]
     devices = [gpu.strip().lower() for gpu in gpus]

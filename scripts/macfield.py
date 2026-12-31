@@ -208,6 +208,10 @@ def show_review(result):
             print("参考", case["guide"])
         else:
             print("先核对 CPU、完整显卡列表和系统构建。可用 --efi 单独检查目标机副本。")
+        if case.get("sampleRequest"):
+            gap = "本代尚缺样本" if case["sampleRequest"]["reason"] == "generation-untested" else "该 CPU 尚缺样本"
+            print(f"{gap}。可按 CONTRIBUTING.md 分享已有的脱敏观察，"
+                  "包括机型、CPU、显卡、系统构建、接口、观察时长、结果和未测项。请勿上传完整报告。")
     if result.get("driverConflict"):
         print("本机同时加载 WhateverGreen 和 WhateverXe，停止图形测试，核对原始引导。")
     audit = result.get("efi")
