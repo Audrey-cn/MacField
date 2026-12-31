@@ -6,6 +6,17 @@
 2. 在系统设置或已安装的 XeControl 中只预览一块屏的已知可用模式。对照另一屏的尺寸和色彩。异常时撤销或等预览超时，断线重连后重新读回原档位。
 3. 暗屏先核对供电和显示器菜单。分别记录 DDC 背光、对比度、ICC 配置及软件 RGB 曲线。硬件可能把目标值取整。恢复原值后再检查，避免多个调光工具同时写入。
 
+## 扩展坞逐屏对照 / Dock comparison
+
+欢迎分享已有的单屏正常和接坞异常记录。按位置逐屏填写，缺项写未知。无需拔插、改设置或提供设备标识。
+Please share existing observations from a working single screen and a failing dock setup. Use one row per screen, mark gaps unknown and omit device IDs. Leave cables and settings as they are.
+
+| 场景 / Setup | 位置 / Position | 视频路径 / Video | 供电 / Power | 独立或镜像 / Mode | 系统识别 / Detected | 实际画面 / Visible |
+| --- | --- | --- | --- | --- | --- | --- |
+| 单屏 / Single | 左 / Left | — | — | — | — | — |
+| 接坞 / Dock | 左 / Left | — | — | — | — | — |
+| 接坞 / Dock | 右 / Right | — | — | — | — | — |
+
 <a id="dual"></a>
 
 ## 两块屏都开 2×，轮流切换
