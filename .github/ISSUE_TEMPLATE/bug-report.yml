@@ -17,7 +17,7 @@ body:
       options:
         - label: I verified the active EFI uses at most one of WhateverGreen and WhateverXe
           required: false
-        - label: Confirmed I ran `xecontrol doctor` or `scripts/audit-continuity-and-sleep.sh`
+        - label: I reviewed the XeControl checkup or the last visible boot stage / 已核对体检结果或最后可见的启动阶段
           required: false
   - type: textarea
     id: repro
@@ -30,7 +30,7 @@ body:
     id: logs
     attributes:
       label: Diagnostic summary
-      description: Share only reviewed excerpts or MacField route IDs. Keep diagnostic ZIPs and EFI private. Omit raw logs, identifiers, accounts, addresses, paths and secrets. Stop at a GPU reset, hang or loss of display. Leave any hold in place.
+      description: 仅贴脱敏摘要，保留停测保护，遇到重置、卡死或黑屏时停止。 Share only reviewed excerpts or MacField route IDs. Keep diagnostic ZIPs and EFI private. Omit raw logs, identifiers, accounts, addresses, paths and secrets. Stop at a GPU reset, hang or loss of display. Leave any hold in place.
       render: shell
     validations:
       required: false

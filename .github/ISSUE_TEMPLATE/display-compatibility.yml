@@ -8,6 +8,7 @@ body:
         One setup per report helps others reproduce the result. Use **Display A** and **Display B**.
         Report what you already observed. Stop if a screen goes blank, the GPU resets or recovery fails. Do not retry.
         If the app shows a hold, leave it in place. No new hardware changes or attachments are needed.
+        请注明扩展坞型号、多屏接线、各屏表现及观察时长。遇到黑屏、重置或恢复失败立即停止，保留停测保护。
         **请勿上传原始日志、序列号、设备标识或未脱敏截图。**
   - type: dropdown
     id: outcome
@@ -66,6 +67,12 @@ body:
         Actual result and how I checked it
     validations:
       required: true
+  - type: textarea
+    id: coverage
+    attributes:
+      label: Independent observations / 独立实测补充
+      description: If applicable, link the earlier report and describe the new coverage. Include dock model and ports per screen, days observed and overnight wake results, or each Mac's chip, OS build and role in Intel to Apple silicon sharing.
+      placeholder: 关联报告与新增覆盖范围、扩展坞和逐屏接线、观察天数与隔夜唤醒结果，或 Intel 与 Apple 芯片两端的系统构建和角色。
   - type: input
     id: credit
     attributes:

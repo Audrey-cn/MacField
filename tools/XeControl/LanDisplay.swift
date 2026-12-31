@@ -1045,7 +1045,25 @@ private struct LanDiscoveryChoice {
     @Published private(set) var captureDenied = false
     var directAccess: Bool { listener != nil || restoringShare }
 
+    // A marked Intel host can still discover peers and receive their screens.
+    // Never infer a permanent hold from old diagnostic reports.
+    private var senderPaused: Bool {
+        #if arch(x86_64)
+        GPUHistory.hasHold()
+        #else
+        false
+        #endif
+    }
+    private func pauseReason(_ lang: Lang) -> String {
+        lang.t("本机已暂停图形测试，暂时只能接收投屏。", "Graphics testing is paused on this Mac. Receiving is still available.")
+    }
+
     fileprivate func checkSharingPermission(_ lang: Lang) -> Bool {
+        guard !senderPaused else {
+            captureDenied = false
+            status = pauseReason(lang)
+            return false
+        }
         captureDenied = !LanCaptureDelegate.authorize(preflight: CGPreflightScreenCaptureAccess,
                                                        request: CGRequestScreenCaptureAccess)
         if captureDenied {
@@ -1252,6 +1270,7 @@ private struct LanDiscoveryChoice {
 
     fileprivate func sendApprovedOffer(to name:String,target:OfferTarget,lang:Lang,extending:Bool = false) {
         let t=lang.t
+        guard !senderPaused else { status = pauseReason(lang); return }
         guard !busy,invitation==nil,available[name]==target, !extending || canExtend(to:name) else {
             status=t("连接条件已变化，请重新选择设备。","Connection changed. Select the device again.")
             openHub?()
@@ -1366,6 +1385,7 @@ private struct LanDiscoveryChoice {
         guard hosting, !extending, !connected, mirrorRequest != nil, let wire else { return }
         InvitationNotifications.shared.clear()
         mirrorRequest=nil
+        if allow && senderPaused { return endSession(pauseReason(lang)) }
         guard allow, CGPreflightScreenCaptureAccess() else {
             if allow { captureDenied = true }
             wire.receive = nil
@@ -2427,6 +2447,7 @@ private struct LanDiscoveryChoice {
     }
 
     private func retainCaptureAccess() -> Bool {
+        guard !senderPaused else { endSession(pauseReason(lang)); return false }
         guard CGPreflightScreenCaptureAccess() else {
             captureDenied = true
             endSession(lang.t("录屏权限已关闭。","Screen recording is off."))
@@ -2451,6 +2472,7 @@ private struct LanDiscoveryChoice {
     private func capture(_ wire: Wire) async {
         do {
             guard self.wire === wire else {return}
+            guard retainCaptureAccess() else { return }
             monitorCapture(wire)
             checkCaptureSource()
             guard self.wire === wire, let id = captureSource?.id else { return }

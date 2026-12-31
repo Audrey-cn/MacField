@@ -1,0 +1,29 @@
+{
+    "fill": {
+        "solid": "extended-srgb:0.907,0.937,0.977,1.00000"
+    },
+    "groups": [
+        {
+            "layers": [
+                {
+                    "image-name": "Artwork.png",
+                    "name": "Artwork",
+                    "glass": false
+                }
+            ],
+            "shadow": {
+                "kind": "neutral",
+                "opacity": 0
+            },
+            "translucency": {
+                "enabled": false,
+                "value": 0.5
+            }
+        }
+    ],
+    "supported-platforms": {
+        "squares": [
+            "iOS"
+        ]
+    }
+}

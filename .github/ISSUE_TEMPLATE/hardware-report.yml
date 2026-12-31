@@ -1,5 +1,5 @@
-name: Hardware Success Report (实机成功上报)
-description: Share your Intel 10th–14th Gen Hackintosh bring-up results to expand the community hardware matrix!
+name: Hardware Report (实机反馈)
+description: Intel 10th–14th Gen results, including partial or failed setups / 欢迎成功、部分成功及失败记录
 title: "[Hardware] <CPU + Motherboard / Laptop> — macOS <Version>"
 labels: ["hardware-report", "community"]
 body:
@@ -7,6 +7,7 @@ body:
     attributes:
       value: |
         Record only tests you have already completed. Leave untested capabilities unchecked and keep all holds in place.
+        Stop at a blank screen, reset or failed recovery. Do not retry. / 黑屏、重置或恢复失败时停止，勿重试。
         仅填写已完成的实测。保留停测保护，勿提交 EFI、诊断 ZIP 或设备身份。
   - type: input
     id: hardware
@@ -42,9 +43,15 @@ body:
     attributes:
       label: Verified results from the target machine
       description: Share only reviewed excerpts. Remove serial numbers, UUIDs, license keys, network addresses, usernames and paths. Keep raw evidence and EFI backups private.
-      render: shell
+      placeholder: 版本、实测结果和未测项。仅贴脱敏摘要，勿上传原始日志、密钥或私人资料。
     validations:
       required: true
+  - type: textarea
+    id: coverage
+    attributes:
+      label: Independent observations / 独立实测补充
+      description: If applicable, link the earlier report and describe the new coverage. Include dock model and ports per screen, days observed and overnight wake results, or each Mac's chip, OS build and role in Intel to Apple silicon sharing.
+      placeholder: 关联报告与新增覆盖范围、扩展坞和逐屏接线、观察天数与隔夜唤醒结果，或 Intel 与 Apple 芯片两端的系统构建和角色。
   - type: textarea
     id: notes
     attributes:

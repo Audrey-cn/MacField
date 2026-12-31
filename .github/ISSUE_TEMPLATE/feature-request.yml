@@ -3,6 +3,9 @@ description: Propose a new hardware capability, platform support, or XeControl e
 title: "[Feature] "
 labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: 请勿上传个人信息、设备标识、密钥、原始日志或 EFI。 Keep personal data, identifiers, keys, raw logs and EFI private.
   - type: textarea
     id: goal
     attributes:

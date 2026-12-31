@@ -1,8 +1,10 @@
-# XeControl 2.52.0 · 138
+# XeControl 2.52.1 · 139 · Beta 1
 
-在 macOS 14 或更新版本上使用完整 Xcode、Metal Toolchain 和 Python 3。保留同级的 `tools/Metal3Bridge`。在仓库根目录运行以下命令。
+[下载 / Download](https://github.com/Audrey-cn/MacField/releases/tag/xecontrol-v2.52.1-beta.1) · [测试说明与实机反馈 / Testing and feedback](BETA.md) · [贡献规则 / Contribution policy](../../CONTRIBUTING.md)
 
-Build on macOS 14 or later with full Xcode, the Metal Toolchain and Python 3. Keep `tools/Metal3Bridge` alongside XeControl. Run from the repository root.
+目标系统为 macOS 14 起。构建需要含 Icon Composer 的 Xcode 26 或更新版本、Metal Toolchain 和 Python 3.9+。保留同级的 `tools/Metal3Bridge`。在仓库根目录运行以下命令。
+
+Targets macOS 14 or later. Build with Xcode 26 or later including Icon Composer, the Metal Toolchain and Python 3.9+. Keep `tools/Metal3Bridge` alongside XeControl. Run from the repository root.
 
 ```sh
 cd tools/XeControl
@@ -19,6 +21,17 @@ The script builds for the host architecture and prints the `.cache/dev-*` direct
 
 [多端互联](../../docs/media/connectivity-zh.png) · [图形与显示](../../docs/media/graphics-zh.png) · [本机概览](../../docs/media/overview-zh.png) · [Device Hub](../../docs/media/connectivity-en.png) · [Display controls](../../docs/media/graphics-en.png) · [System overview](../../docs/media/overview-en.png)
 
-应用图标使用[玻璃版](Artwork/XeControl-A2.png)，16 点使用[扁平版](Artwork/XeControl-A1.png)。在此目录运行 `swift scripts/make-icon.swift` 可重新打包十种尺寸。菜单栏采用 [Journey.swift](Journey.swift) 中的单色滑轨，右上角显示状态。界面截图和动图使用示例数据。
+用 [Icon Composer 配置](Artwork/icon.json)和[玻璃版原画](Artwork/XeControl-A2.png)生成系统图标。菜单栏由 [Journey.swift](Journey.swift) 单独绘制单色滑轨。截图和动图使用示例数据。
 
-The app uses the glass design, with a flatter mark for 16-point slots. Run `swift scripts/make-icon.swift` here to regenerate the ten icon representations. The menu bar draws a separate monochrome mark with a state indicator. Screenshots and animations use sample data.
+The build compiles the glass artwork with Icon Composer settings. The menu bar draws a separate monochrome mark. Screenshots and animations use sample data.
+
+## 构建测试包 / Build a test package
+
+在本目录执行。第二条命令的输入目录取自第一条命令的最后一行。Intel 构建将两处 `arm64` 换成 `x86_64`。打包会解压并重新核对架构、签名和每个文件。
+
+In this directory, use the output path printed by the first command. For Intel, replace both occurrences of `arm64` with `x86_64`. Packaging verifies the extracted architecture, signature and file contents.
+
+```sh
+bash build.sh --beta arm64
+python3 -B scripts/package-beta.py --arch arm64 --input .cache/beta-arm64.EXAMPLE --output .cache/packages
+```

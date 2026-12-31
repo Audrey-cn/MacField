@@ -435,12 +435,12 @@ struct ReleaseNotes: View {
                 }
             }
             VStack(alignment:.leading,spacing:14) {
-                item("rectangle.on.rectangle",t("附近设备","Nearby devices"),
-                     t("发现和可见性共用一个开关。锁屏后，未完成的共享选择会取消。","Discovery and visibility share one switch. Locking your Mac cancels unfinished sharing requests."))
-                item("doc.text",t("分享体检报告","Share a report"),
-                     t("补充隐藏路径和网络地址。取消保存后不再显示上次的成功提示。","More paths and network addresses are hidden. Canceling a save clears the previous success message."))
-                item("arrow.triangle.2.circlepath",t("更新检查","Update checks"),
-                     t("自动匹配本机架构。Intel 和 Apple 芯片都可在设置中核对离线包。","Updates match this Mac. Verify local packages in Settings on Intel and Apple silicon."))
+                item("display",t("逐屏管理","Display controls"),
+                     t("按屏幕查看模式、亮度和场景。预览后 15 秒内未确认会自动还原。","Review modes, brightness and scenes per display. Unconfirmed previews revert after 15 seconds."))
+                item("rectangle.on.rectangle",t("多端互联","Device Hub"),
+                     t("在附近设备卡片选择镜像或扩展。Intel 设备处于停测保护时只能接收。","Mirror or extend from a nearby device card. Intel Macs with a testing hold can only receive."))
+                item("doc.text",t("参与测试","Help test XeControl"),
+                     t("现有功能全部免费。欢迎向 MacField 提交脱敏的硬件和日常使用反馈。","Existing features are free. Share redacted hardware observations and everyday feedback with MacField."))
             }.xeCardSurface(inset:16)
             if offer {
                 Divider()

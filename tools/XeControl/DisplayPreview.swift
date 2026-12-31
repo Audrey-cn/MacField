@@ -45,7 +45,7 @@ final class DisplayPreview: NSObject, ObservableObject {
         var backend = Backend.live
         #if XE_GUI && XE_CONTROL && !XE_TEST
         if let boot = UUID(uuidString:sys("kern.bootsessionuuid")) {
-            let name = Bundle.main.bundleIdentifier == "local.xecontrol.dashboard" ? "XeControl" : "XeControlDev"
+            let name = XeRelease.supportFolder(for: Bundle.main.bundleIdentifier)
             backend.journal = Journal(directory:URL.applicationSupportDirectory.appending(path:name + "/Display"),boot:boot)
             backend.physical = { id in
                 guard let outputs = DisplayResolution.online(), outputs.count == 1, outputs[0].id == id else { return false }

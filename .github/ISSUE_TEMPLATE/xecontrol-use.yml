@@ -46,6 +46,12 @@ body:
     attributes:
       label: Optional details / 可选补充
       description: For long sessions, include elapsed time, restarts, sleep and sample units. For sharing, include consent, connection type and time to stop. For accessibility, include the focused control, spoken label or shortcut.
+  - type: textarea
+    id: coverage
+    attributes:
+      label: Independent observations / 独立实测补充
+      description: If applicable, link the earlier report and describe the new coverage. Include dock model and ports per screen, days observed and overnight wake results, or each Mac's chip, OS build and role in Intel to Apple silicon sharing.
+      placeholder: 关联报告与新增覆盖范围、扩展坞和逐屏接线、观察天数与隔夜唤醒结果，或 Intel 与 Apple 芯片两端的系统构建和角色。
   - type: input
     id: credit
     attributes:

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="README.en.md">English</a>　 ·　 <a href="tools/XeControl/README.md"><b>构建 XeControl</b></a>　 ·　 <a href="https://github.com/Audrey-cn/MacField/releases/tag/efi-20261231"><b>下载 EFI</b></a>　 ·　 <a href="docs/CASES.md">实测机型</a>　 ·　 <a href="docs/TROUBLESHOOTING-PLAYBOOK.md">排查故障</a>
+  <a href="README.en.md">English</a>　 ·　 <a href="https://github.com/Audrey-cn/MacField/releases/tag/xecontrol-v2.52.1-beta.1"><b>下载 XeControl Beta 1</b></a>　 ·　 <a href="tools/XeControl/BETA.md">测试指南</a>　 ·　 <a href="https://github.com/Audrey-cn/MacField/releases/tag/efi-20261231"><b>下载 EFI</b></a>　 ·　 <a href="docs/CASES.md">实测机型</a>　 ·　 <a href="docs/TROUBLESHOOTING-PLAYBOOK.md">排查故障</a>
 </p>
 
 **把另一台 Mac 当作第二块屏幕**<br>
@@ -84,4 +84,4 @@ python3 -B scripts/macfield.py --efi machines/cf-sv9-icl/efi/EFI/OC/config.plist
 
 [提交脱敏案例](https://github.com/Audrey-cn/MacField/issues/new/choose) · [待验证项目](TODO.md) · [许可与上游](THIRD_PARTY.md) · [维护者 Audrey-cn](https://github.com/Audrey-cn)
 
-这里统一接收 SV1、SV9、Z690 和 XeControl 的 Issue 与 PR。当前公开功能无需激活。
+这里统一接收 SV1、SV9、Z690 和 XeControl 的 Issue 与 PR。现有功能全部免费，无需激活。独立实测也能计入[贡献记录](CONTRIBUTING.md)。

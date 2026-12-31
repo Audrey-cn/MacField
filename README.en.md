@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">简体中文</a>　 ·　 <a href="tools/XeControl/README.md"><b>Build XeControl</b></a>　 ·　 <a href="https://github.com/Audrey-cn/MacField/releases/tag/efi-20261231"><b>Download EFI</b></a>　 ·　 <a href="docs/CASES.md">Tested hardware</a>　 ·　 <a href="docs/TROUBLESHOOTING-PLAYBOOK.md">Troubleshooting</a>
+  <a href="README.md">简体中文</a>　 ·　 <a href="https://github.com/Audrey-cn/MacField/releases/tag/xecontrol-v2.52.1-beta.1"><b>Download XeControl Beta 1</b></a>　 ·　 <a href="tools/XeControl/BETA.md">Testing guide</a>　 ·　 <a href="https://github.com/Audrey-cn/MacField/releases/tag/efi-20261231"><b>Download EFI</b></a>　 ·　 <a href="docs/CASES.md">Tested hardware</a>　 ·　 <a href="docs/TROUBLESHOOTING-PLAYBOOK.md">Troubleshooting</a>
 </p>
 
 **Use another Mac as a second display**<br>
@@ -82,4 +82,4 @@ Device identities have been removed. Check your hardware and panel, retain boota
 
 [Report a case](https://github.com/Audrey-cn/MacField/issues/new/choose) · [Open work](TODO.md) · [Licenses and upstream](THIRD_PARTY.md) · [Audrey-cn](https://github.com/Audrey-cn)
 
-This is the shared home for SV1, SV9, Z690 and XeControl issues and pull requests. Current public features require no activation.
+This is the shared home for SV1, SV9, Z690 and XeControl issues and pull requests. All existing features remain free without activation. Independent tests can [qualify as contributions](CONTRIBUTING.md).

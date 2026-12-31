@@ -2,10 +2,22 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
-[[ $# == 1 && $1 == --dev ]] || { echo 'Usage: build.sh --dev' >&2; exit 2; }
 arch=$(uname -m)
+if [[ $# == 1 && $1 == --dev ]]; then
+    mode=dev
+    identity=local.xecontrol.dev
+    name="XeControl Dev"
+elif [[ $# == 2 && $1 == --beta && ( $2 == arm64 || $2 == x86_64 ) ]]; then
+    mode=beta
+    arch=$2
+    identity=io.github.audrey-cn.XeControl.beta
+    name="XeControl Beta"
+else
+    echo 'Usage: build.sh --dev | --beta arm64|x86_64' >&2
+    exit 2
+fi
 mkdir -p .cache
-out=$(mktemp -d "$PWD/.cache/dev-$arch.XXXXXXXX")
+out=$(mktemp -d "$PWD/.cache/$mode-$arch.XXXXXXXX")
 work=$(mktemp -d "${TMPDIR:-/tmp}/xe-build.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 app="$out/XeControl.app/Contents"
@@ -17,9 +29,10 @@ cat > "$app/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>XeControl</string>
-<key>CFBundleIdentifier</key><string>local.xecontrol.dev</string>
-<key>CFBundleName</key><string>XeControl Dev</string>
+<key>CFBundleIdentifier</key><string>$identity</string>
+<key>CFBundleName</key><string>$name</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundleIconName</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleVersion</key><string>$build</string>
@@ -30,11 +43,11 @@ cat > "$app/Info.plist" <<PLIST
 <key>NSLocalNetworkUsageDescription</key><string>在局域网中发现附近的 Mac，用于镜像、扩展桌面和窗口共享。Discover nearby Macs for mirroring, desktop extension and window sharing.</string>
 </dict></plist>
 PLIST
-cp XeControl.app/Contents/Resources/AppIcon.icns "$app/Resources/"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 export PATH="$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin:$PATH"
 export SDKROOT="$DEVELOPER_DIR/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
 export TMPDIR="$work"
+bash scripts/build-icon.sh "$app" "$work"
 clang++ -arch "$arch" -mmacosx-version-min=14.0 -std=c++17 -Wall -Wextra -Werror -c Topology.cpp -o "$work/topology-$arch.o"
 studio="../Metal3Bridge/Studio"
 objects="$work/studio-$arch"
@@ -80,4 +93,4 @@ cp "$work/gui-$arch" "$app/MacOS/XeControl"
 xe_intent_metadata "$work" "$app/Resources" "$arch" "${entry[@]}"
 codesign --pagesize 4096 --force --sign - "$out/XeControl.app"
 codesign --verify --deep --strict "$out/XeControl.app"
-echo "Developer preview ($arch) $out"
+echo "XeControl $mode ($arch) $out"

@@ -5,7 +5,7 @@
 1. 写明机型系列、CPU/GPU、系统构建、接口、故障前后的变化和回退结果。标明实机、模拟环境或静态检查。
 2. 一次变更一项。遇到黑屏、重置或无法恢复时停止。请勿为补齐样本重复触发崩溃。
 3. 只提交最小脱敏片段。移除姓名、邮箱、账号、序列号、MLB、ROM、UUID、网络地址、密钥、私人路径和图片中的标识。不要上传原始报告、完整 EFI、固件转储或私人证书。
-4. 保留上游来源和许可。请确认有权按目标文件的现有条款提交。公开署名使用 GitHub 用户名，额外展示需本人同意。
+4. 保留上游来源和许可。请确认有权按目标文件的现有条款提交。兼容列表仅按本人同意的署名方式展示。
 
 ## 本地检查 / Local checks
 
@@ -17,8 +17,32 @@ python3 -B -m unittest discover -s tests -p 'test_*.py'
 
 Share a minimal redacted reproduction, including the OS build, device family, connector, one change, observed result and rollback. Separate hardware observations from offline checks. Keep personal identifiers, raw reports, firmware dumps, keys and complete EFI folders private. Retain upstream notices and link any related upstream contribution. Stop if the system resets or the display becomes unusable.
 
-## 贡献与使用 / Access
+## 实机征集 / Hardware reports
 
-当前公开功能免费使用，无需激活。有效的复现、修复和上游贡献都可以记入项目记录。未来贡献者权益仍在讨论，本次没有付费功能、激活码或奖励承诺。
+欢迎提交成功、部分成功和失败的观察。请用[问题表单](https://github.com/Audrey-cn/MacField/issues/new/choose)记录扩展坞和多屏接线、跨日驻留或唤醒、Intel 与 Apple 芯片 Mac 之间的互联。标明版本、每端芯片、观察时长、实际结果和未测项。仅记录已有观察，保留停测保护。无需触发 GPU 重置、改引导或重复故障。
 
-Current public features are free to use. No activation or payment is required. Contributor benefits are under discussion. No license rewards are promised in this release.
+Use the [issue forms](https://github.com/Audrey-cn/MacField/issues/new/choose) for dock and multi-display setups, overnight sessions or wake, and connections between Intel and Apple silicon Macs. Include versions, chips at both ends, duration, results and gaps. Successes, partial results and failures are welcome. Report existing observations only. Keep holds in place. No GPU reset, boot changes or fault reproduction are required.
+
+## 贡献记录 / Contribution records
+
+从 MacField 仓库首次公开起，以下任一贡献均符合条件。
+
+- 本仓或相关上游项目合并的 PR。
+- 经复现并被项目采纳的 Issue。
+- 经维护者复核、填补验证空缺的独立实机测试。
+
+请附相关链接。重复报告合并记录，同一结果只记一次。独立复测若补足机型、接线、系统版本或观察时长等空缺，可单独认定。维护者按证据复核，Star 和提交次数不计入资格。
+
+Any one of these contributions qualifies from the day the MacField repository first became public.
+
+- A merged PR here or in a relevant upstream project.
+- An issue the project reproduces and accepts.
+- Independent hardware testing that fills a coverage gap after maintainer review.
+
+Link related work. Duplicate reports count once for the same result. An independent retest can qualify separately if it covers a missing model, connection, OS build or observation period. Maintainers review the evidence. Stars and commit counts do not qualify.
+
+## 使用与授权 / Access and licensing
+
+XeControl 2.52.1（139）及此前版本已有功能和对应修复持续免费开放，无需付款或激活。若未来推出新增独立高级模块，合格贡献者可凭贡献链接私下联系维护者，核验作者身份后领取该模块对应大版本的个人离线授权。授权非订阅，无需服务器，不绑定设备码。项目未承诺推出新模块或发布日期。请勿公开上传身份材料、授权信息或原始诊断资料。
+
+All features available through XeControl 2.52.1 (139), including their maintenance fixes, remain free and unlocked. No payment or activation is required. If a new standalone premium module is released, qualifying contributors can privately send their contribution links to the maintainer for authorship verification and receive a personal offline license for that module's corresponding major version. There is no subscription, server requirement or device binding. No new module or date is promised. Keep identity documents, license details and raw diagnostics private.

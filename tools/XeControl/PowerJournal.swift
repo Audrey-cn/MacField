@@ -57,7 +57,7 @@ final class PowerJournal {
         #if XE_TEST
         return FileManager.default.temporaryDirectory.appending(path: "xe-power-test-" + String(getpid()))
         #else
-        let name = Bundle.main.bundleIdentifier == "local.xecontrol.dashboard" ? "XeControl" : "XeControlDev"
+        let name = XeRelease.supportFolder(for: Bundle.main.bundleIdentifier)
         return URL.applicationSupportDirectory.appending(path: name + "/Power")
         #endif
     }
