@@ -1,54 +1,130 @@
 <p align="center">
-  <img src="docs/media/hero-en.png" width="100%" alt="MacField · XeControl and macOS hardware diagnostics on Intel">
+  <img src="docs/media/hero-en.png" width="100%" alt="MacField · Intel hardware compatibility and macOS development">
 </p>
 
 <p align="center">
-  <a href="README.md">简体中文</a>　 ·　 <a href="https://github.com/Audrey-cn/MacField/releases/tag/xecontrol-v2.52.1-beta.1"><b>Download XeControl Beta 1</b></a>　 ·　 <a href="tools/XeControl/BETA.md">Testing guide</a>　 ·　 <a href="https://github.com/Audrey-cn/MacField/releases/tag/efi-20261231"><b>Download EFI</b></a>　 ·　 <a href="docs/CASES.md">Tested hardware</a>　 ·　 <a href="docs/TROUBLESHOOTING-PLAYBOOK.md">Troubleshooting</a>
+  <a href="README.md">简体中文</a>　 ·　 <a href="#start">Start here</a>　 ·　 <a href="#agent">For agents</a>　 ·　 <a href="#work">Engineering results</a>　 ·　 <a href="#open">Open problems</a>　 ·　 <a href="#tool">Desktop companion</a>
 </p>
 
-## macOS boots on a PC. What happens next?
+**MacField is a Hackintosh hardware compatibility project.** We develop and test **macOS 26 Tahoe on Intel PCs**, from OpenCore startup through graphics acceleration, hybrid CPU scheduling, power limits, displays and sleep. Each machine has a record of what we tried, what failed and how we got back to a working setup.
 
-**Which of the 24 cores handle everyday work? Can two GPUs each drive a HiDPI display? Can the Mac next to you become a second screen?**
+Use it to assess a build, diagnose a regression or share a hardware fix. **You can start even if your PC cannot reach the desktop.** The guides and offline EFI checks work without installing an app.
 
-We typed on a **Core i9-13900** while recording activity across all 32 logical CPUs. We plugged one display into the **UHD 770** and another into a **Radeon RX 5700 XT**, then changed each resolution to see if the other would jump. We also put a Panasonic SV9 and an **M1 Max** on the same desk and used each as a second screen for the other.
+<a id="start"></a>
 
-**MacField** collects the EFI configurations, driver patches and field notes behind these results. **[XeControl](tools/XeControl/)** is the free Mac app for monitoring hardware, managing displays and connecting nearby Macs. Intel and Apple silicon builds are available. Installing the app leaves your EFI and drivers untouched.
+## Start with the problem in front of you
 
-[Mac features](#mac)　·　[CPU, power and shared memory](#silicon)　·　[LAN sharing and latency](#sharing)　·　[Displays](#screens)　·　[EFI diagnostics](#repair)
+| Where you are | First step | Resources |
+| --- | --- | --- |
+| Choosing hardware | Match the CPU, GPUs, ports and OS build. Check boot, acceleration and wake separately. | [Tested systems](docs/CASES.md) · [Field guide](docs/REPRODUCE-FROM-SCRATCH.md) |
+| Reviewing an EFI | Keep the working original and a bootable recovery device. Check files, driver dependencies, ACPI and kernel ranges on a copy. | [EFI checks](docs/EFI-MANAGER.md) · [Rollback](docs/EFI-ROLLBACK.md) |
+| Stuck during boot | Note the last visible screen, elapsed time and most recent change. Run the checks on another computer. | [Boot stages](docs/TROUBLESHOOTING-PLAYBOOK.md) · [Dual GPU issues](docs/DUAL-GPU.md) |
+| At the desktop | Check the display, input, audio, networking and wake. Change one thing and repeat the same observation. | [Displays](docs/XE-DISPLAY-MODES.md) · [Wake](docs/WAKE-AUDIT.md) · [Optional diagnostics](#tool) |
+
+**Try an offline check.** Download and extract [the source](https://github.com/Audrey-cn/MacField/archive/refs/heads/main.zip). Run these commands in the directory containing `scripts` with Python 3.9 or later. Most field notes and CLI messages are in Chinese.
+
+```sh
+python3 -B scripts/macfield.py --matrix
+python3 -B scripts/macfield.py --boot-stage graphics
+```
+
+The first lists coverage and gaps by CPU generation. The second is for a display that goes black during graphics handoff. It tells you what to check, when to stop and how to verify recovery. If the OpenCore menu never appeared, use `--boot-stage picker` instead. [All stages and EFI examples](docs/REPRODUCE-FROM-SCRATCH.md)
+
+<a id="agent"></a>
+
+## Working with an agent
+
+Point the agent at this repository and fill in whatever you know.
+
+> Read [AGENTS.md](AGENTS.md) first. My board or laptop is [model], with [CPU and GPUs], connected via [display port], running [OS build]. I changed [one thing] and now see [last screen or symptom]. Use MacField in read-only mode. Link the closest hardware case and identify any differences. Give me one reversible check, when to stop, how to undo it and what success should look like. Label missing evidence as unknown.
+
+<details>
+<summary>How to examine a sample configuration and cite evidence</summary>
+
+```sh
+python3 -B scripts/macfield.py --matrix --json
+python3 -B scripts/macfield.py --efi machines/cf-sv9-icl/efi/EFI/OC/config.plist --darwin 24.6.0 --json
+```
+
+In the SV9 sample, `template-identity` flags placeholder values. `bootSource=unverified` means the boot partition is still unknown. A plist covers settings only. Pass a complete EFI copy to check files.
+
+Consult [machine notes](machines/) and [driver patches](patches/whateverxe/), then follow the `routes` returned by [the CLI](scripts/macfield.py). Keep full reports and EFIs local. Share only [redacted excerpts](CONTRIBUTING.md).
+
+</details>
+
+<a id="work"></a>
+
+## Where we built on community work
+
+### A desktop Raptor Lake iGPU on bare metal, with two independent displays
+
+[WhateverXe upstream](https://github.com/b00t0x/WhateverXe#tested-on-hardware) lists hardware tests for desktop Alder Lake UHD 770. A [Raptor Lake community report](https://github.com/b00t0x/WhateverXe/issues/82) used GPU passthrough and left bare-metal boot untested in the original report. On a **physical Z690 and Core i9-13900**, we connected one display to the UHD 770 and another to a Radeon RX 5700 XT.
+
+| What we saw | What changed |
+| --- | --- |
+| A striped desktop with a sharp pointer | That clue led to a memory layout mismatch in Intel scanout. Correcting it restored a clear picture when switching HDMI ports in either direction. [Diagnosis](docs/DUAL-GPU.md) |
+| 56 modes on the second display, none at 2× | With model-specific modes, **2560×1440** and **1920×1200** both ran at native 2× scaling. Changing either left the other alone. Both persisted after quitting. [Measurements](docs/XE-DISPLAY-MODES.md#dual) |
+| Metal detected, Blender stuck compiling materials | We isolated a texture atomics issue. A dedicated adapter let **all 70 pipelines** in a Blender 4.2.5 EEVEE Next test scene compile and render an image. [Experiment scope](docs/CASES.md#blender) |
+| One keyboard and pointer across two computers | Apple’s [Universal Control](https://support.apple.com/en-us/102459) spanned both desktop displays and the M1 Max’s own desktop. It reconnected during a separate sharing session. [Field notes](docs/CASES.md#continuity) |
+
+### Eight performance cores and sixteen efficiency cores
+
+[CpuTopologyRebuild](https://github.com/b00t0x/CpuTopologyRebuild) changes how macOS sees CPU topology. Our [scheduling patch](patches/whateverxe/kern_hfi_sched.hpp) uses Intel hardware feedback and thread priority to recommend idle cores. We recorded all 32 logical CPUs while pressing arrow keys. During those intervals P-cores were **62.4%** busy and E-cores **0.53%** busy. Measuring a speedup would require a controlled comparison.
 
 [![At 45, 105 and 165 W limits, the i9 drew 44.95, 99.67 and 100.23 W. The UHD 770 shared budget was 11.5 GiB on a 32 GiB system.](docs/media/readings-en.png)](docs/HFI-REVIEW.md#power)
 
-<a id="mac"></a>
+- **Power limits in watts.** Beyond the choices in [macOS power modes](https://support.apple.com/en-us/101613), the matching driver exposes both sustained and short-term limits. The 45 W setting yielded **44.95 W** under a 32-thread workload. Raising the ceiling from 105 W to 165 W changed draw by just 0.56 W. [Test method](docs/HFI-REVIEW.md#power)
+- **Sharing RAM with the iGPU.** With 32 GiB installed, the UHD 770 shared budget and Metal recommended working set both read **11.5 GiB**. Radeon memory is separate. In an offscreen **43,200-frame** test between two processes, each saw **zero net growth** in Metal allocations over the final quarter. [Budget and reclamation](docs/VRAM-PRESSURE.md)
 
-## Getting everyday Mac features working on a Hackintosh
+### Two lessons from Panasonic laptops
 
-| Goal | What got in the way | What worked on the test machine |
+- **CF-SV1 mini PC conversion.** The firmware handoff was waiting on a panel we had removed. Skipping about 630 timeouts cut USB-C boot time **from 38 to 16 seconds**. [Upstream](https://github.com/b00t0x/WhateverXe) now has a general option for physically absent panels. [This board](machines/cf-sv1-tgl/README.en.md) also needed separate work on USB-C link loss after reboot and onboard HDMI.
+- **CF-SV9 laptop.** Two builds of a microphone driver had the same version number. Only one picked up speech after wake. AirDrop worked on the same account and network. In one verified sleep, charge fell **4.1% in 14 hours** and wake took **2.47 seconds**. [macOS 15 comparison](machines/cf-sv9-icl/README.en.md)
+
+These results apply to the documented hardware, OS builds and wiring. [Credits and upstream projects](THIRD_PARTY.md)
+
+<a id="open"></a>
+
+## Hardware files and open problems
+
+| Platform | Available here | Remaining blocker |
 | --- | --- | --- |
-| **HiDPI on both displays** | macOS listed 56 modes on the second display. None ran at 2×. | With model-specific modes installed, **2560×1440** and **1920×1200** both ran at 2×. Changing either left the other alone. Both settings survived quitting the app. [Display tests](docs/XE-DISPLAY-MODES.md#dual) |
-| **Use either GPU’s HDMI port** | On the motherboard port the desktop broke into stripes, yet the pointer stayed sharp. | That clue led to a memory layout mismatch in Intel scanout. Correcting it gave a clear picture when moving the cable in either direction. [Diagnosis](docs/DUAL-GPU.md) |
-| **Turn a laptop board into a mini PC** | The modified SV1 kept waiting for an internal display that was no longer there. | Skipping about 630 timeouts on this panel-less board cut USB-C boot time **from 38 to 16 seconds**. USB-C and HDMI each drove 1920×1200. [SV1 shutdown caveat](machines/cf-sv1-tgl/README.en.md) |
-| **One keyboard and pointer, two computers** | The pointer needed to cross two desktop displays and reach the M1 Max’s own desktop. | Apple’s [Universal Control](https://support.apple.com/en-us/102459) worked and reconnected on the 13900 and M1 Max, even during a separate XeControl session. [Field notes](docs/CASES.md#continuity) |
-| **Close the lid and pick up where you left off** | The SV9 sometimes only blanked its screen. Its built-in mic could appear in Settings yet stay silent. | In one verified sleep, battery charge fell **4.1% in 14 hours** and wake took **2.47 s**. In a separate wake test, speech moved the input meter. AirDrop worked on the same account and network. [SV9 limits](machines/cf-sv9-icl/README.en.md) |
+| [Z690 · 13900](machines/z690-13900-rpl/README.en.md) | [Source, patches](patches/whateverxe/) and configuration templates. RX 5700 XT and RX 6500 XT results are separate. | A debug sharing test coincided with UHD 770 resets. The cause is unresolved. Sending and media tests remain paused on this system. Receiving is available. [Do not reproduce the reset](docs/CASES.md#z690-hold). |
+| [CF-SV1 · 11th gen](machines/cf-sv1-tgl/README.en.md) | USB-C and HDMI each drove 1920×1200. [Two EFI variants](machines/cf-sv1-tgl/RELEASES.md). | HDMI-only shutdown can lock the controller. Forced S3 wake failed. The [CF-FV1 internal display](docs/CASES.md) remains dark in a community report. |
+| [CF-SV9 · 10th gen](machines/cf-sv9-icl/README.en.md) | [Sonoma and Sequoia](machines/cf-sv9-icl/RELEASES.md), touchpad and built-in digital mic notes. | macOS 15 HiDPI flicker and occasional borders after wake remain open. Collect naturally occurring cases only. |
+| [Next · ARM macOS 27](TODO.md) | An emulated x86 host reached `launchd`. A separate ARM host showed input feedback at login. | We still need a real Intel host to verify userspace startup, sustained display updates, keyboard and pointer input, and data surviving a reboot. |
 
-## What you can control beyond System Settings
+Check the board, panel and OS version before using [redacted EFI files](https://github.com/Audrey-cn/MacField/releases/tag/efi-20261231). Templates contain identity placeholders. Keep your working EFI intact.
 
-<a id="silicon"></a>
+**Have hardware we don’t?** We need independent observations on 12th and 14th generation Intel systems, Panasonic internal displays and multi-monitor docks. A failure is as useful as a success. Include the model, build, connector, outcome and what you couldn’t check. [Report a case](https://github.com/Audrey-cn/MacField/issues/new/choose) · [Open PRs](https://github.com/Audrey-cn/MacField/pulls) · [Contribution credit](CONTRIBUTING.md)
 
-### 01　Set a CPU power ceiling and see how much memory the iGPU can share
+<a id="tool"></a>
 
-Apple’s [power modes](https://support.apple.com/en-us/101613) trade energy use against performance on supported Macs. On our Z690 with the matching driver, XeControl also lets you **set a watt limit and read back actual CPU package power**.
+## Once you reach the desktop, when would you install XeControl?
 
-**Why did the 165 W setting draw only 100 W?** A limit gives the workload room to grow. Moving from 105 W to 165 W changed measured draw by just 0.56 W in this 32-thread test. The Quiet preset brought the same workload down to **44.95 W**. [How we measured it](docs/HFI-REVIEW.md#power)
+Install **XeControl** on the target if you want to check which drivers loaded or compare devices before and after wake. This optional companion grew out of our MacField development work. You can skip it when reading hardware notes, reviewing patches or checking an offline EFI.
 
-**Eight performance cores, sixteen efficiency cores. Who gets the work?** The driver uses thread priority and hardware feedback to prefer idle cores of the appropriate type. During keyboard input, P-cores were **62.4%** busy and E-cores **0.53%** busy across the system. Measuring a speedup would require a controlled comparison. [Scheduling and measurements](docs/HFI-REVIEW.md)
+[Download XeControl Beta 1](https://github.com/Audrey-cn/MacField/releases/tag/xecontrol-v2.52.1-beta.1) · [Installation and verification](tools/XeControl/BETA.md) · [Source](tools/XeControl/) · [System overview](docs/media/overview-en.png)
 
-**How much RAM can the GPU borrow?** On a 32 GiB machine, the UHD 770 shared budget and Metal’s recommended working set both read **11.5 GiB**. The iGPU draws on RAM as needed. Radeon memory is separate. In an offscreen **43,200-frame** test between two processes, each process saw **zero net growth** in Metal allocations over the final quarter. [Budget calculation and reclamation tests](docs/VRAM-PRESSURE.md)
+1. On the target, choose **Overview → Run checkup → Checkup results → Export report → Save diagnostic ZIP**. The default filename is `XeControl-Diagnostics.zip`.
+2. Run the first command from the repository root with the actual path. Use the second if you also have a backup of the EFI.
 
-> **A Blender test beyond the desktop.** The UHD 770 could display macOS, yet Blender 4.2.5 stalled while compiling materials. We traced it to texture atomics and used a dedicated adapter to select EEVEE Next’s built-in buffer fallback. All **59 compute and 11 render pipelines** in the scene compiled and produced an image. This experiment runs separately from XeControl Beta. [Scope](docs/CASES.md#blender)
+```sh
+python3 -B scripts/macfield.py --report XeControl-Diagnostics.zip
+python3 -B scripts/macfield.py --report XeControl-Diagnostics.zip --efi ./backup/EFI
+```
 
-<a id="sharing"></a>
+3. If a device goes missing after wake, keep snapshots from before, during and after the problem on the same machine and OS build. Compare them, then check the physical keyboard, microphone and picture yourself.
 
-### 02　Borrow a nearby Mac as a second screen, keep your own Apple Account
+```sh
+python3 -B scripts/macfield.py --before before.zip --report fault.zip --recheck restored.zip
+```
+
+Apple silicon reports are for comparison only. The app leaves your boot files untouched and does not install the experimental drivers above. All existing features are free without activation.
+
+### Other everyday uses
+
+**Borrow a nearby Mac as a second display while keeping separate Apple Accounts**
 
 Open **XeControl → Device Hub** on both Macs on a trusted LAN. Each session starts with an invitation. Sharing begins once the other person accepts, with no shared Apple Account required. **Mirror** a single window, a region or the main display. **Extend** to drag your own windows onto the other Mac.
 
@@ -76,11 +152,7 @@ The first row covers 623 seconds of real desktop extension. The other two come f
 
 </details>
 
-> **Z690 owners**　A debug sharing test triggered a UHD 770 reset investigation. Sending remains paused on our machine. Receiving is still available. Please do not try to reproduce the reset. [Incident notes](docs/CASES.md#z690-hold)
-
-<a id="screens"></a>
-
-### 03　One portable display went dim twice, for two different reasons
+**One dim display, two different causes**
 
 On the 13900, the backlight was at **100%**, but contrast was **zero**. Raising contrast alone to 50 restored a bright picture. On the M1 Max over USB-C, a software RGB curve had cut white output to **9.77%**. In a controlled replay, XeControl restored it to 100% in about six seconds, leaving the built-in display alone. [How we told the two apart](docs/XE-DISPLAY-MODES.md#dim)
 
@@ -99,40 +171,8 @@ On the 13900, the backlight was at **100%**, but contrast was **zero**. Raising 
 
 </details>
 
-<a id="repair"></a>
-
-### 04　A device disappeared after an EFI update
-
-On the SV9, two builds of a mic driver shared a version number. Only one picked up speech. Compare EFI copies in XeControl, then use MacField to check the candidate against the report. Look for missing files and OS version filters, and verify which EFI actually booted.
-
-| Symptom | First check |
-| --- | --- |
-| No desktop | Use Python 3 on a second machine and start from the [last visible boot stage](docs/TROUBLESHOOTING-PLAYBOOK.md). |
-| Desktop shrinks into a corner after wake | Check the [system wake record](docs/WAKE-AUDIT.md), logical resolution, rendered pixels and visible panel edges. |
-| A device disappears after an EFI update | [Back up the working EFI](docs/EFI-ROLLBACK.md). Review ACPI, USB mapping, dependencies and [loaded driver versions](docs/EFI-MANAGER.md). |
-
-Run these commands from the repository root. Only the third needs your own files. Most field notes and CLI output are in Chinese.
-
-```sh
-python3 -B scripts/macfield.py --matrix
-python3 -B scripts/macfield.py --boot-stage graphics
-python3 -B scripts/macfield.py --report report.zip --efi ./backup/EFI
-```
-
 <details>
-<summary>Try the SV9 example without a diagnostic report</summary>
-
-```sh
-python3 -B scripts/macfield.py --efi machines/cf-sv9-icl/efi/EFI/OC/config.plist --darwin 24.6.0
-```
-
-Look for `template-identity`. The template still uses identity placeholders. A single plist is sufficient to inspect settings. Pass a complete EFI directory to check the referenced files as well. Neither check establishes which partition booted the machine.
-
-The CLI only reads local files. See the [field guide](docs/REPRODUCE-FROM-SCRATCH.md) for the steps to reproduce and verify a recovery.
-
-</details>
-
-## A glance at the menu bar
+<summary>The performance panel and five states of the menu bar icon</summary>
 
 <p align="center">
   <img src="docs/media/metrics-en.gif" width="48%" alt="Native CPU, GPU, memory and network charts updating from sample readings">
@@ -142,20 +182,8 @@ The CLI only reads local files. See the [field guide](docs/REPRODUCE-FROM-SCRATC
 
 The native panel on the left plots a rolling 60-second window using sample data. On the right, the enlarged slider shows how one menu bar icon signals an invitation, paused sampling, recording or a display kept awake.
 
-## Hardware
+</details>
 
-The baseline is **macOS 26 Tahoe on Intel**. macOS 15 is a historical comparison. Next we will investigate an ARM macOS 27 guest on an Intel host. A working desktop on that host [remains unverified](TODO.md).
+---
 
-| System | Evidence and limitations | Resources |
-| --- | --- | --- |
-| Panasonic CF-SV1 · Tiger Lake | Board without an internal panel. USB-C and HDMI were tested separately. HDMI-only shutdown can lock the controller. | [Guide](machines/cf-sv1-tgl/README.en.md) · [EFI variants](machines/cf-sv1-tgl/RELEASES.md) |
-| Panasonic CF-SV9 · Comet Lake-U | Sonoma and Sequoia. Sleep, digital mic and touchpad observations. HiDPI flicker remains open. | [Guide](machines/cf-sv9-icl/README.en.md) · [EFI variants](machines/cf-sv9-icl/RELEASES.md) |
-| Z690 · i9-13900 · UHD 770 | RX 5700 XT and RX 6500 XT results are separate. Source and templates only. Media and screen-sharing reset paths are on hold. | [Guide](machines/z690-13900-rpl/README.en.md) · [Patches](patches/whateverxe/) |
-
-Device identities have been removed. Check your hardware and panel, retain bootable recovery media and keep your working EFI intact.
-
-## Help cover the missing hardware
-
-[Report a case](https://github.com/Audrey-cn/MacField/issues/new/choose) · [Open work](TODO.md) · [Licenses and upstream](THIRD_PARTY.md) · [Audrey-cn](https://github.com/Audrey-cn)
-
-Have a 12th or 14th generation Intel system, a dock or two Macs using different Apple Accounts? A short issue or PR with your hardware, OS build, connections and result fills a gap in our test setup. All existing features remain free without activation. Independent tests can [qualify as contributions](CONTRIBUTING.md).
+[Back to start](#start) · [Roadmap](TODO.md) · [Report a problem](https://github.com/Audrey-cn/MacField/issues/new/choose) · [Contribute](CONTRIBUTING.md) · [Audrey-cn](https://github.com/Audrey-cn)

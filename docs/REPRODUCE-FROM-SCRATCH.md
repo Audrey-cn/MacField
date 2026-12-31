@@ -1,12 +1,56 @@
-# 从零建立兼容性基线
+# Intel 黑苹果入门与排障
 
-MacField 当前面向 Intel 上的 macOS 26 Tahoe。macOS 15 仅作历史对照。下一阶段研究 Intel 主机上的 ARM 版 macOS 27，分开记录宿主、来宾架构和引导进度。
+本手册面向 Intel 电脑上的 macOS 26 Tahoe。macOS 15 的记录供历史对照，Intel 主机运行 ARM 版 macOS 27 尚未验证。
 
-1. 记录主板、BIOS、CPU、显卡及无线和存储控制器的 PCI ID、显示接线和启动盘。用 `sw_vers`、`uname -m` 和 `uname -r` 标明系统构建与架构。无法启动时从最后可见阶段开始。
-2. 在仓库根目录运行 `python3 -B scripts/macfield.py --matrix`，用已有诊断报告定位缺口。完整示例见 [排障手册](TROUBLESHOOTING-PLAYBOOK.md)。
-3. 如检出包含 XeControl 源码及开发构建入口，在完整 Xcode 环境运行 `bash tools/XeControl/build.sh --dev`。按构建输出核对本次生成的 CLI 和架构。缺少组件时先完成 MacField 只读核对。
-4. 分开记录冷启动、实际出画、输入、音频、网络、磁盘读回和已有睡醒结果。每次仅改一项。异常时恢复原设置，涉及引导时按 [EFI 回退](EFI-ROLLBACK.md) 处理。
+只读手册就能开始。想用脚本时，在另一台能用的电脑上也可以操作。下载并解压 MacField 仓库，在装有 Python 3.9 或更高版本的电脑上打开终端，输入 `cd `（末尾留一个空格），把包含 `scripts` 的文件夹拖进终端，按回车。以下命令只读本地资料，无需 Xcode。
 
-例如同一显卡在 macOS 15 可用，升级后只见 PCI 枚举，应重新核对 Darwin 版本和加载驱动。未验证项目留空，保留对照环境。
+## 还在选硬件
 
-在仓库根目录运行 `python3 -B scripts/macfield.py --symptom baseline` 查看排查入口。参阅 [案例](CASES.md)。
+先看[实测机型](CASES.md)。记下主板型号、BIOS 版本、CPU、显卡、无线网卡和存储控制器型号。能查到时也记下 PCI ID，例如 `8086:a780`。确认显示器接在哪张显卡的哪个接口。
+
+```sh
+python3 -B scripts/macfield.py --matrix
+```
+
+按机型和系统构建号找最接近的样本，逐项看「已验证」「部分」「待验」。例如 SV1 的 HDMI 和 Type-C 都有出画记录，强制 S3 唤醒却失败。买前先查自己常用的功能。
+
+## 进不了桌面
+
+拍下最后一屏，记下停留时间、冷启动还是唤醒，以及上次改了什么。按卡住的位置选参数。
+
+- 固件画面都没有，选 `firmware`，先查供电、线缆和显示器输入源。
+- 看不到 OpenCore 菜单，选 `picker`，核对固件启动项和物理盘。
+- 菜单里缺系统卷，选 `volume`。选卷后卡在启动日志，选 `kernel`，保留最后一行。
+- 启动过程中黑屏，选 `graphics`。登录后又退回登录界面，选 `login`。拿不准就选 `unknown`。
+
+```sh
+python3 -B scripts/macfield.py --boot-stage graphics
+```
+
+按输出的「先查」核对现场，再看「停止条件」和「验收」。遇到反复重启或冻结就停下，保留日志。详见[排障手册](TROUBLESHOOTING-PLAYBOOK.md)。
+
+## 手上有 EFI 副本
+
+EFI 是存放引导文件的目录。保留能启动的原件，把下面的路径换成副本所在位置。
+
+```sh
+python3 -B scripts/macfield.py --efi ./backup/EFI
+```
+
+完整目录能检查配置和启用的文件。默认用两个示例内核预检。知道目标内核版本时，在命令末尾加上 `--darwin` 和完整版本号。只有 `config.plist` 时可直接传入文件路径，检查范围限于设置。看到「未证明实际启动来源」时，回到固件菜单核对启动盘。遇到模板占位值就停下，这份配置不能直接启动。
+
+## 已进桌面
+
+运行 `sw_vers`、`uname -m` 和 `uname -r`，记下系统构建号、架构和 Darwin 内核版本。可选用 XeControl 的「本机概览 → 一键体检 → 导出报告 → 保存诊断 ZIP」，再把命令中的文件名换成实际路径。
+
+```sh
+python3 -B scripts/macfield.py --report report.zip
+```
+
+先看报告对应的机器和系统，再按提示查缺项。比如升级后还能看到显卡的 PCI ID，却开不了图形加速，就对照升级前后的内核版本和实际加载的驱动。分享时只摘录必要内容，遮住序列号、UUID、账号和网络地址。
+
+## 一次只改一项
+
+先确认独立救援盘能启动，留好原设置和完整 EFI 备份。用同一启动盘、同一场景复测。比如只换显示线，再看能否亮屏和操作桌面。分别记录冷启、输入、声音、联网、文件读回和已有睡醒结果，没测的留空。
+
+异常时恢复原设置，重做同一检查。涉及引导时先核实备份归属，参照[EFI 回退](EFI-ROLLBACK.md)。来源不明就暂停。
