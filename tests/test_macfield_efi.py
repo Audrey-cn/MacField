@@ -24,7 +24,8 @@ class OpenCoreTests(unittest.TestCase):
         variables = {"boot-args": "private-value\t" + flag + " debug=1 " + flag}
         config["NVRAM"] = {"Add": {apple: variables}}
         result = analyze(config, "25")
-        self.assertIn("CF-FV1", result["panelHint"])
+        self.assertNotIn("CF-FV1", result["panelHint"])
+        self.assertIn("目标机仍有内屏", result["panelHint"])
         self.assertIn("无内屏改装机", result["panelHint"])
         self.assertEqual(result["issues"], [])
         self.assertEqual(result["review"], [])
@@ -38,7 +39,11 @@ class OpenCoreTests(unittest.TestCase):
         self.assertNotIn("SV1", common["panelHint"])
         variables["boot-args"] = f"{generic} private-value {flag}"
         both = analyze(config, "25")
-        self.assertEqual(both["panelHint"], result["panelHint"] + common["panelHint"])
+        for hint in (result, common, both):
+            self.assertEqual(hint["panelHint"].count("固件、OpenCore 和桌面"), 1)
+            self.assertIn("背光", hint["panelHint"])
+        self.assertIn("无内屏改装机", both["panelHint"])
+        self.assertIn("不存在或已断开", both["panelHint"])
         for value in (generic, flag, "private-value"):
             self.assertNotIn(value, str(both))
 

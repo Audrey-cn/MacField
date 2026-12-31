@@ -59,9 +59,11 @@ def _panel_hint(config):
     flags = args.split()
     hints = []
     if "-sv1-no-edp" in flags:
-        hints.append("SV1 内屏设置仅适用于无内屏改装机。若用于 CF-FV1，请核对目标机实际是否有内屏。")
+        hints.append("这项 SV1 专用设置仅适用于无内屏改装机。若目标机仍有内屏，请核对该设置的来源和用途。")
     if "-wex-no-edp" in flags:
         hints.append("WhateverXe 通用内屏设置仅适用于内屏实际不存在或已断开的机器。")
+    if hints:
+        hints.append("有内屏时，可对照固件、OpenCore 和桌面阶段的背光、图像与外屏状态。")
     return "".join(hints)
 
 
