@@ -223,6 +223,8 @@ def show_review(result):
         print("仅检查 OC。传入上一级 EFI 目录可同时核对 BOOT/BOOTx64.efi。")
     if audit["targetBasis"] == "examples":
         print("没有目标内核版本，以下用两个示例内核分别预检。")
+    if audit["checks"] and "panelHint" in audit["checks"][0]:
+        print("内屏提示 ·", audit["checks"][0]["panelHint"])
     for row in audit["checks"]:
         print("Darwin", row["darwin"], "· 已选中的已知驱动", ", ".join(row["enabled"]) or "—")
         if row["excluded"]:

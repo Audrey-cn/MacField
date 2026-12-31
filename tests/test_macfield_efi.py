@@ -17,6 +17,49 @@ def check(*entries, target="25.0.0"):
 
 
 class OpenCoreTests(unittest.TestCase):
+    def test_panel_hint(self):
+        apple = "7C436110-AB2A-4BBB-A880-FE41995C9F82"
+        flag = "-sv1-no-edp"
+        config = {"Kernel": {"Add": []}, "PlatformInfo": {"Automatic": False}}
+        variables = {"boot-args": "private-value\t" + flag + " debug=1 " + flag}
+        config["NVRAM"] = {"Add": {apple: variables}}
+        result = analyze(config, "25")
+        self.assertNotIn("CF-FV1", result["panelHint"])
+        self.assertIn("目标机仍有内屏", result["panelHint"])
+        self.assertIn("无内屏改装机", result["panelHint"])
+        self.assertEqual(result["issues"], [])
+        self.assertEqual(result["review"], [])
+        for value in (flag, "private-value", "debug=1"):
+            self.assertNotIn(value, str(result))
+
+        generic = "-wex-no-edp"
+        variables["boot-args"] = generic
+        common = analyze(config, "25")
+        self.assertIn("不存在或已断开", common["panelHint"])
+        self.assertNotIn("SV1", common["panelHint"])
+        variables["boot-args"] = f"{generic} private-value {flag}"
+        both = analyze(config, "25")
+        for hint in (result, common, both):
+            self.assertEqual(hint["panelHint"].count("固件、OpenCore 和桌面"), 1)
+            self.assertIn("背光", hint["panelHint"])
+        self.assertIn("无内屏改装机", both["panelHint"])
+        self.assertIn("不存在或已断开", both["panelHint"])
+        for value in (generic, flag, "private-value"):
+            self.assertNotIn(value, str(both))
+
+        for args in (flag + "-extra", "x" + flag, flag + "=1", flag.encode(), [flag], None,
+                     generic + "-extra", "x" + generic, generic + "=1"):
+            with self.subTest(args=args):
+                variables["boot-args"] = args
+                self.assertNotIn("panelHint", analyze(config, "25"))
+        for nvram in ({"Add": {"other": {"boot-args": flag}}},
+                      {"Add": {apple: {"other": flag}}},
+                      {"Delete": {apple: {"boot-args": flag}}},
+                      {"Add": {apple: None}}, {"Add": []}, None):
+            with self.subTest(nvram=nvram):
+                config["NVRAM"] = nvram
+                self.assertNotIn("panelHint", analyze(config, "25"))
+
     def test_inclusive_bounds_and_arch(self):
         result = check(kext("Lilu"), kext("WhateverXe", MinKernel="25", MaxKernel="25.0.0"),
                        kext("WhateverGreen", MaxKernel="24.99.99"),
@@ -55,6 +98,10 @@ class OpenCoreTests(unittest.TestCase):
                     result = analyze(config, target)
                     self.assertEqual(result["issues"], [])
                     self.assertIn("template-identity", result["review"])
+                    if "v1.0-template" in path.parts and "cf-sv1-tgl" in path.parts:
+                        self.assertIn("panelHint", result)
+                    if "cf-sv9-icl" in path.parts or "z690-13900-rpl" in path.parts:
+                        self.assertNotIn("panelHint", result)
                     if "z690-13900-rpl" in path.parts:
                         self.assertEqual("applealc" in result["enabled"], target == "24.6.0")
 
