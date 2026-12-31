@@ -6,16 +6,17 @@
 2. 在系统设置或已安装的 XeControl 中只预览一块屏的已知可用模式。对照另一屏的尺寸和色彩。异常时撤销或等预览超时，断线重连后重新读回原档位。
 3. 暗屏先核对供电和显示器菜单。分别记录 DDC 背光、对比度、ICC 配置及软件 RGB 曲线。硬件可能把目标值取整。恢复原值后再检查，避免多个调光工具同时写入。
 
-## 扩展坞逐屏对照 / Dock comparison
+## 逐屏反馈 / Display reports
 
-欢迎分享已有的单屏正常和接坞异常记录。按位置逐屏填写，缺项写未知。无需拔插、改设置或提供设备标识。
-Please share existing observations from a working single screen and a failing dock setup. Use one row per screen, mark gaps unknown and omit device IDs. Leave cables and settings as they are.
+各品牌均可参与。内屏、直连或接坞都可以，单屏填一行即可。多屏按位置逐屏填写，有同屏旧记录可加一行对照。只填已知信息，缺项写未知，省略设备标识。无需拔插或改设置。
 
-| 场景 / Setup | 位置 / Position | 视频路径 / Video | 供电 / Power | 独立或镜像 / Mode | 系统识别 / Detected | 实际画面 / Visible |
-| --- | --- | --- | --- | --- | --- | --- |
-| 单屏 / Single | 左 / Left | — | — | — | — | — |
-| 接坞 / Dock | 左 / Left | — | — | — | — | — |
-| 接坞 / Dock | 右 / Right | — | — | — | — | — |
+All brands are welcome. One row is enough for a single screen, whether built-in, directly connected or docked. For multiple screens, use one row per position. Add an earlier observation of the same screen if available. Mark gaps unknown, omit device IDs and leave cables and settings as they are.
+
+- 中文 `机型 · macOS 版本 · 显卡 | 屏幕位置 | 视频路径 | 供电 | 单屏／独立／镜像 | 系统识别 | HiDPI | 亮度 | 实际画面`
+- English `Model · macOS version · GPU | Screen position | Video path | Power | Single / extended / mirrored | Detected | HiDPI | Brightness | Visible result`
+
+黑屏、闪烁、外设失联或 GPU 重置时立即停测，停止相关负载，保留原接线和设置。
+Stop testing and end the related workload immediately if the screen goes blank, flickers, a peripheral disconnects or the GPU resets. Keep the original wiring and settings.
 
 <a id="dual"></a>
 
