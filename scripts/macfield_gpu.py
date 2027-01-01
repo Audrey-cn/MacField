@@ -8,10 +8,12 @@ import re
 
 UNKNOWN = "insufficient"
 WAIT = 0x0e009002
+# The cache workaround changes both control words of the write only.
+STAMP_WRITES = ((0x7a000004, 0x104598), (0x7a000204, 0x20104594))
 
 
 def register(text, name):
-    values = re.findall(rf"\bGFXREG_{name}\s*:\s*(0x[0-9a-f]{{1,8}})\b", text, re.I)
+    values = re.findall(rf"\bGFXREG_{name}\s*:\s*(0x[0-9a-f]{{1,8}})[ \t]*\r?$", text, re.I | re.M)
     return int(values[0], 16) if len(values) == 1 else None
 
 
@@ -46,7 +48,7 @@ def copy_details(text, state):
 
 
 def stamp_table(text):
-    rows = re.findall(r"^ *(\d{1,2}):[ \t]+(0x[0-9a-f]{1,8})[ \t]+(0x[0-9a-f]{1,8})\b",
+    rows = re.findall(r"^ *(\d{1,2}):[ \t]+(0x[0-9a-f]{1,8})[ \t]+(0x[0-9a-f]{1,8})(?:[ \t]+<- BUSY)?[ \t]*\r?$",
                       text, re.M | re.I)
     if [int(n) for n, _, _ in rows] == list(range(64)):
         return [(int(sent, 16), int(returned, 16)) for _, sent, returned in rows]
@@ -60,11 +62,13 @@ def render_window(text):
     if len(parts) != 1 or text.count("Dumping ") != 1:
         return []
     body, aub = parts[0]
-    bounds = re.findall(r"(Start|End) Offset\s*:\s*(0x[0-9a-f]{1,8})\b", body)
+    bounds = re.findall(r"(Start|End) Offset\s*:\s*(0x[0-9a-f]{1,8})[ \t]*\r?$", body, re.M)
     if [label for label, _ in bounds] != ["Start", "End"]:
         return []
     start, end = (int(value, 16) for _, value in bounds)
-    rows = re.findall(r"^0x([0-9a-f]{8}) : 0x([0-9a-f]{8})\b", body, re.M)
+    rows = re.findall(r"^0x([0-9a-f]{8}) : 0x([0-9a-f]{8})(?:[ \t]+<---- RING HEAD POINTER \(PRB0_HEAD\))?[ \t]*\r?$", body, re.M)
+    if len(rows) != len(re.findall(r"^[ \t]*0x", body, re.M | re.I)):
+        return []
     if not 0 <= start < end <= 32768 or end - start != 4 * len(rows):
         return []
     if any(int(offset, 16) != start + 4 * i for i, (offset, _) in enumerate(rows)):
@@ -74,6 +78,21 @@ def render_window(text):
     if not all(re.fullmatch(r"0x[0-9a-f]{1,8}", token) for token in tokens):
         return []
     return words if words == [int(token, 16) for token in tokens] else []
+
+
+def completion(packet):
+    """Validate both PIPE_CONTROL commands and the report-head instruction."""
+    scratch, address, value = packet[2], packet[8], packet[10]
+    write = tuple(packet[6:8])
+    if not scratch or scratch % 4096 or write not in STAMP_WRITES:
+        return None
+    if packet != [0x7a000204, 0x50107021, scratch, 0, 0, 0,
+                  *write, address, 0, value, 0, 0x03800000]:
+        return None
+    slot, extra = divmod(address - scratch - 4096, 64)
+    if not extra and 0 <= slot < 24:
+        return scratch, slot, value, write
+    return None
 
 
 def render_wait(text, stamps):
@@ -91,16 +110,16 @@ def render_wait(text, stamps):
     # Both completion packets must anchor the same scratch and stamp pages.
     completions = []
     for i in range(len(words) - 12):
-        packet = words[i:i + 13]
-        scratch, value = packet[2], packet[10]
-        if scratch and not scratch % 4096 and packet == [
-                0x7a000204, 0x50107021, scratch, 0, 0, 0,
-                0x7a000004, 0x104598, scratch + 4096 + 64, 0, value, 0, 0x03800000]:
-            completions.append((i, scratch, value))
+        match = completion(words[i:i + 13])
+        if match and match[1] == 1:
+            completions.append((i, match))
     if len(completions) != 2:
         return UNKNOWN
-    (before, base, _), (after, other, last) = completions
-    if before + 13 > index - 6 or index + 5 > after or base != other or last != stamps[1][1]:
+    (before, first), (after, second) = completions
+    base, _, last, write = second
+    if before + 13 > index - 6 or index + 5 > after:
+        return UNKNOWN
+    if first != (base, 1, (last - 1) % (1 << 32), write) or last != stamps[1][1]:
         return UNKNOWN
     page = base + 4096
     if marker != [0x7a000004, 0x4000, page + 4096 + 64, 0, goal, slot,
@@ -125,26 +144,21 @@ def render_progress(text, stamps, render, copy):
     # Only the non-wrapping, enabled 32 KiB window observed on this build.
     if head is None or head != tail or not 52 <= head < 32768 or head % 8 or ctl != 0x7001:
         return UNKNOWN
-    headers = re.findall(r"\bGFXREG_RENDERDEBUG_IPEHR\s*:\s*(0x[0-9a-f]{1,8})\b", text, re.I)
+    headers = re.findall(r"\bGFXREG_RENDERDEBUG_IPEHR\s*:\s*(0x[0-9a-f]{1,8})[ \t]*\r?$", text, re.I | re.M)
     if not 1 <= len(headers) <= 2 or any(int(v, 16) != 0x03800000 for v in headers):
         return UNKNOWN
     words = render_window(text)
-    starts = re.findall(r"^\s*Start Offset\s*:\s*(0x[0-9a-f]{1,8})\b", text, re.M)
-    cursors = re.findall(r"^\s*Head Offset\s*:\s*(0x[0-9a-f]{1,8})\b", text, re.M)
+    starts = re.findall(r"^\s*Start Offset\s*:\s*(0x[0-9a-f]{1,8})[ \t]*\r?$", text, re.M)
+    cursors = re.findall(r"^\s*Head Offset\s*:\s*(0x[0-9a-f]{1,8})(?:[ \t]+\(Adjusted to previous instruction\))?[ \t]*\r?$", text, re.M)
     if len(starts) != 1 or len(cursors) != 1 or int(cursors[0], 16) != head - 4:
         return UNKNOWN
     end = (head - int(starts[0], 16)) // 4
     if not 13 <= end <= len(words) or int(starts[0], 16) % 4:
         return UNKNOWN
-    packet = words[end - 13:end]
-    scratch, address, value = packet[2], packet[8], packet[10]
-    if not scratch or scratch % 4096 or packet != [
-            0x7a000204, 0x50107021, scratch, 0, 0, 0,
-            0x7a000004, 0x104598, address, 0, value, 0, 0x03800000]:
+    match = completion(words[end - 13:end])
+    if not match:
         return UNKNOWN
-    slot, extra = divmod(address - scratch - 4096, 64)
-    if extra or not 0 <= slot < 24:
-        return UNKNOWN
+    _, slot, value, _ = match
     sent, returned = stamps[slot]
     outstanding = [i for i, (a, b) in enumerate(stamps[:60]) if a != b]
     if outstanding == [slot] and value == returned and 0 < (sent - returned) % (1 << 32) < (1 << 31):

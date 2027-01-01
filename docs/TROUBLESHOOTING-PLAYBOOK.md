@@ -34,6 +34,10 @@ python3 -B scripts/macfield_gpu.py --json ./reports/*.gpuRestart
 
 If both rings are idle, check `renderProgress`. The outstanding-stamp result ties the last completion packet at the sampled tail to the returned value. The same slot still has a later submission outstanding. Two reports from one incident matched. Preserve the reports and stop testing. This observation cannot identify the responsible app or instruction.
 
+解析器同时识别原版与缓存修正版的写戳指令。核对报告中的两份命令副本和完整指令对，混用两个版本的控制字会返回 `insufficient`。新版格式用离线样例验证。
+
+The parser recognizes both the original and revised cache flush sequences. It compares both command dumps and checks both control words together. Mixed control words return `insufficient`. The revised format has been checked with offline examples.
+
 This offline parser groups local UHD 770 reports on 25G342. Counts refer to input files, including duplicates. A stopped flag reflects the report wording. An idle sample does not establish continued health. An insufficient field needs more evidence. Share only a reviewed summary. Keep original reports local and never reproduce a hang for this check.
 
 ## 匿名报告

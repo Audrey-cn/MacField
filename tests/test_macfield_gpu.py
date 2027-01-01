@@ -18,14 +18,14 @@ GFXREG_BLTDEBUG_BCS_IPEHR: 0x0e009002
 """
 
 
-def wait_report():
-    def completion(value):
+def wait_report(first=(0x7a000004, 0x104598), second=(0x7a000004, 0x104598)):
+    def completion(value, write):
         return [0x7a000204, 0x50107021, 4096, 0, 0, 0,
-                0x7a000004, 0x104598, 8192 + 64, 0, value, 0, 0x03800000]
+                *write, 8192 + 64, 0, value, 0, 0x03800000]
 
     marker = [0x7a000004, 0x4000, 12288 + 64, 0, 3, 24,
               0x0e009002, 3, 8192 + 24 * 64, 0, 0x03800000]
-    words = completion(5) + marker + completion(6)
+    words = completion(5, first) + marker + completion(6, second)
     lines = [HEADER, "RCS Ring is: - idle"]
     lines.extend(f"{n}: {sent:#x} {returned:#x}" for n in range(64)
                  for sent, returned in [{1: (7, 6), 24: (4, 3)}.get(n, (0, 0))])
@@ -67,6 +67,19 @@ class GPUReports(unittest.TestCase):
                     sample.replace("Dumping RCS", "Dumping BCS")):
             self.assertEqual(summarize(bad)["renderWait"], "insufficient")
 
+    def test_wait_requires_consistent_completion_packets(self):
+        old = (0x7a000004, 0x104598)
+        new = (0x7a000204, 0x20104594)
+        self.assertEqual(summarize(wait_report(new, new))["renderWait"],
+                         "goal-returned-later-submission-outstanding")
+        for pair in ((old, new), (new, old), (old, (old[0], new[1])),
+                     (new, (new[0], old[1])), (new, (new[0], new[1] | 8))):
+            self.assertEqual(summarize(wait_report(*pair))["renderWait"], "insufficient")
+        for bad in (wait_report().replace("0x00000005", "0x00000004").replace(" 0x5 ", " 0x4 "),
+                    wait_report().replace("0x00000004 :", "0x00000004 : junk "),
+                    wait_report().replace("0x00000003\n", "0x00000003 extra\n")):
+            self.assertEqual(summarize(bad)["renderWait"], "insufficient")
+
     def test_idle_tail_has_an_outstanding_render_stamp(self):
         # The words after the sampled tail must not be mistaken for executed work.
         packet = [0x7a000204, 0x50107021, 4096, 0, 0, 0,
@@ -82,6 +95,13 @@ class GPUReports(unittest.TestCase):
         lines.append("AubList -d " + " ".join(hex(value) for value in words))
         sample = "\n".join(lines)
         self.assertEqual(summarize(sample)["renderProgress"], "idle-tail-returned-later-stamp-outstanding")
+        for dw0, dw1 in ((0x7a000204, 0x20104594), (0x7a000004, 0x20104594),
+                         (0x7a000204, 0x104598), (0x7a000204, 0x20104595)):
+            changed = sample.replace("0x7a000004", hex(dw0)).replace("0x00104598", f"{dw1:#010x}")
+            changed = changed.replace("0x104598", hex(dw1))
+            expected = ("idle-tail-returned-later-stamp-outstanding"
+                        if (dw0, dw1) == (0x7a000204, 0x20104594) else "insufficient")
+            self.assertEqual(summarize(changed)["renderProgress"], expected)
         for old, new in [("0x8 0x6", "0x6 0x6"), ("0x8 0x6", "0x8 0x5"),
                          ("0x8 0x6", "0x3 0x6"), ("TAIL: 0x40", "TAIL: 0x48"),
                          ("0x3c", "0x38"), ("0x7001", "0x7000"),
