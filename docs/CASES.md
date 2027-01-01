@@ -20,6 +20,22 @@
 
 这组数据只覆盖上述应用版本、测试场景和专用适配。XeControl Beta 不带这项适配。其他场景、长期渲染和其他机型还需独立验证。
 
+<a id="truck-town"></a>
+
+### Z690 双显卡 · Truck Town 的背光面为何偏黑？
+
+在 i9-13900、UHD 770 与 RX 5700 XT 上，用 Godot 4.3、MoltenVK 1.2.9 运行同一份 [Truck Town](https://github.com/godotengine/godot-demo-projects/tree/52e30044658448149b04e8f69b475eebbfbd8f6e/3d/truck_town)。两卡都能驾驶、换视角、返回菜单和重开。Forward+ 默认设置下，核显渲染的房屋背面明显偏黑。14 次正式运行没有新增 GPU 重置报告。
+
+| 960 × 540 · 两次运行合计 360 帧 | UHD 770 平均每帧 | RX 5700 XT 平均每帧 | 两卡 RGB 平均绝对差（0–255） |
+| --- | ---: | ---: | ---: |
+| Mobile 默认 | 15.27 ms | 2.61 ms | 0.43 |
+| Forward+ 默认 | 17.72 ms | 2.57 ms | 7.36 |
+| Forward+ 关闭天空反射纹理数组 | 17.56 ms | 3.00 ms | 0.40 |
+
+**只在测试项目副本里验证。** 在 `[rendering]` 下将 [`reflections/sky_reflections/texture_array_reflections`](https://docs.godotengine.org/en/4.3/classes/class_projectsettings.html#class-projectsettings-property-rendering-reflections-sky-reflections-texture-array-reflections) 设为 `false` 后重开，背光面恢复。撤掉覆盖再开，差异回到 7.36。此设置会改变反射质量，两卡都受影响。Mobile 保留数组也能正常出图。问题收窄到这台机器的 Forward+ 天空反射数组路径，尚未分清是[生成](https://github.com/godotengine/godot/blob/4.3-stable/servers/rendering/renderer_rd/environment/sky.cpp#L439-L505)还是[采样](https://github.com/godotengine/godot/blob/4.3-stable/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered.glsl#L1352-L1365)出错。
+
+[逐轮数据](../tools/Metal3Bridge/evidence/truck-town.csv)按实际渲染卡配对，末两行复用之前的独显参照。白天选 MiniVan，关闭垂直同步，固定模拟步长 1/60 秒。预热 60 帧后加速 140 帧、制动 40 帧，每 60 帧换视角。用 `frame_post_draw` 间的墙钟时间计量引擎绘制，实际显示帧率未测。计时结束后按俯视、车外、车内顺序每隔 6 帧读回一张图。每对共 1,555,200 像素，`pixels_over_8` 统计任一 RGB 通道绝对差大于 8 的像素。结果限此 Vulkan 演示，原生 Metal、切到其他应用再切回和商业游戏仍需[独立实测](https://github.com/Audrey-cn/MacField/issues/new?template=game-compatibility.yml)。
+
 <a id="z690-hold"></a>
 
 ### Z690 的投屏发送限制

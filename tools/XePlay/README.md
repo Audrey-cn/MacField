@@ -43,4 +43,10 @@ Choose a trusted local exe. First launch initializes a new prefix. Other XePlay 
 - [本地日志、开关与回滚 / Local controls](Direct/)　测试中移回的 7,065 个运行目录文件逐一匹配，启动器签名复核通过。完整移除时先退出游戏和启动器，按说明保留运行目录，再移走用户应用目录中的 XePlay Direct.app。 All 7,065 runtime files matched after rollback and restoration. Quit the game and launcher, back up the runtime with the linked command and move XePlay Direct.app out of the user Applications folder.
 - [独立的帧率实验 / Separate frame comparison](Measurements/)　早期同机游戏对照为常用 48.30 FPS、ICB 47.30 FPS。Direct 只提供常用模式。 The earlier game comparison found no gain from ICB. Those timings do not benchmark this standalone distribution.
 
+[提交游戏实测 / Report a game result](https://github.com/Audrey-cn/MacField/issues/new?template=game-compatibility.yml)
+
+一次日常游玩的观察就有用。已有上游反馈时附链接和这台机器的差异即可。对比帧率请注明分辨率、画质、场景和读数来源。Direct 的退出记录无法给出显示帧率。
+
+One session is enough. If you reported it upstream, link that report and add what differs on this Mac. For FPS comparisons, specify resolution, preset, scene and measurement source. Direct’s exit log does not measure displayed FPS.
+
 [来源与许可 / Sources and licensing](../../THIRD_PARTY.md)

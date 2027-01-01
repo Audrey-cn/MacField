@@ -1,0 +1,57 @@
+name: Game compatibility (游戏兼容性)
+description: Share one game's results on macOS / 分享一款游戏在 macOS 上的实际表现
+title: "[Game] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share what you observed. Use “unknown” for missing details. Stop on a freeze, black screen or GPU reset. Keep holds in place and do not retry.
+        只写已有观察，缺失信息可填「未知」。卡死、黑屏或 GPU 重置时立即停止，保留停测保护，无需复现。
+        **Omit raw logs, account names, paths and device identifiers. 请勿填写原始日志、账号、路径或设备标识。**
+  - type: input
+    id: game
+    attributes:
+      label: Game and version / 游戏与版本
+      placeholder: Game title, version or build / 游戏名、版本或构建号
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: macOS build and hardware / 系统构建与硬件
+      description: Include the actual rendering GPU if known, even if another GPU drives the display. / 请注明实际渲染卡，若由另一张卡输出画面也请说明。
+      placeholder: macOS 26 (build), model, CPU, GPUs, renderer / 机型、CPU、显卡、渲染卡
+    validations:
+      required: true
+  - type: input
+    id: rendering
+    attributes:
+      label: Rendering path / 渲染路径
+      description: Include the translation layer and version if known. / 如有转译层，请写名称和版本。
+      placeholder: Native Metal / Vulkan via MoltenVK / XePlay Direct (D3D11) / 其他或未知
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Result / 结果
+      options:
+        - Works / 正常
+        - Partially works / 部分可用
+        - Fails / 失败
+        - Unsure / 不确定
+    validations:
+      required: true
+  - type: textarea
+    id: observations
+    attributes:
+      label: Last working stage and what happened / 最后正常阶段与实际表现
+      description: Include play time and any window or fullscreen switch or relaunch you already tried. / 写明游玩时长和已尝试的窗口或全屏切换、重开结果。
+      placeholder: Launcher, menu, loading or gameplay / 启动器、菜单、加载或实玩
+    validations:
+      required: true
+  - type: textarea
+    id: comparison
+    attributes:
+      label: FPS, rollback or upstream link (optional) / 帧率、回退或上游链接（选填）
+      description: For FPS comparisons, include the scene, resolution, settings and measurement source. Add any rollback result or related issue or PR. / 对比帧率时请写场景、分辨率、画质设置和读数来源。可附回退结果或相关 Issue、PR 链接。

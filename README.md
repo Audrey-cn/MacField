@@ -211,6 +211,8 @@ python3 -B scripts/macfield.py --efi machines/cf-sv9-icl/efi/EFI/OC/config.plist
 - **5 个开放 PR**：[#1 跨代兼容与 EFI](https://github.com/Audrey-cn/MacField/pull/1) · [#2 笔记本内屏与背光](https://github.com/Audrey-cn/MacField/pull/2) · [#3 单屏与多屏管理](https://github.com/Audrey-cn/MacField/pull/3) · [#10 Metal 3 兼容与性能](https://github.com/Audrey-cn/MacField/pull/10) · [#11 本地 AI 推理](https://github.com/Audrey-cn/MacField/pull/11)
 - **6 个长期 Issue**：[#4 大小核与功耗](https://github.com/Audrey-cn/MacField/issues/4) · [#5 硬件编解码与剪辑](https://github.com/Audrey-cn/MacField/issues/5) · [#6 睡眠与唤醒](https://github.com/Audrey-cn/MacField/issues/6) · [#7 macOS 原生互通](https://github.com/Audrey-cn/MacField/issues/7) · [#8 XeControl 多端互联](https://github.com/Audrey-cn/MacField/issues/8) · [#9 Intel 运行 ARM macOS 27](https://github.com/Audrey-cn/MacField/issues/9)
 
+[提交游戏实测](https://github.com/Audrey-cn/MacField/issues/new?template=game-compatibility.yml) · 用你已有的游戏即可。请写明实际渲染卡、渲染路径和最后正常的画面。已向上游反馈的可以直接附链接。
+
 > **贡献权益**：本仓或上游（[WhateverXe](https://github.com/b00t0x/WhateverXe) / [llama.cpp](https://github.com/ggml-org/llama.cpp)）合入的 PR、采纳的 Issue 或核实的独立实测均计入贡献资格。**XeControl 2.52.1 及此前全部功能持续免费**；若未来推出独立高级模块，符合条件的贡献者可免费获赠对应大版本个人离线授权（[完整规则](CONTRIBUTING.md) · [上游致谢](THIRD_PARTY.md)）。
 
 ---

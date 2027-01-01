@@ -189,6 +189,8 @@ Sanitized EFI reference release: [efi-20261231](https://github.com/Audrey-cn/Mac
 - **5 Open PRs**: [#1 Cross-Gen Compatibility & EFI](https://github.com/Audrey-cn/MacField/pull/1) · [#2 Laptop Panels & Backlight](https://github.com/Audrey-cn/MacField/pull/2) · [#3 Single & Multi-Display](https://github.com/Audrey-cn/MacField/pull/3) · [#10 Metal 3 Parity & Perf](https://github.com/Audrey-cn/MacField/pull/10) · [#11 Local AI Inference](https://github.com/Audrey-cn/MacField/pull/11)
 - **6 Open Issues**: [#4 Hybrid Sched & Power](https://github.com/Audrey-cn/MacField/issues/4) · [#5 Hardware Codecs & NLE](https://github.com/Audrey-cn/MacField/issues/5) · [#6 Sleep & Wake](https://github.com/Audrey-cn/MacField/issues/6) · [#7 macOS Continuity](https://github.com/Audrey-cn/MacField/issues/7) · [#8 XeControl LAN Hub](https://github.com/Audrey-cn/MacField/issues/8) · [#9 ARM macOS 27 on Intel](https://github.com/Audrey-cn/MacField/issues/9)
 
+[Report a game result](https://github.com/Audrey-cn/MacField/issues/new?template=game-compatibility.yml) · Use a game you already play. Include the rendering GPU, graphics API or translation layer and last working scene. Link an existing upstream report if available.
+
 > **Contribution Recognition**: Merged PRs (here or upstream [WhateverXe](https://github.com/b00t0x/WhateverXe) / [llama.cpp](https://github.com/ggml-org/llama.cpp)), accepted issues, or verified field reports earn contributor status. **XeControl 2.52.1 and all existing features remain permanently free** ([Rules](CONTRIBUTING.md) · [Credits](THIRD_PARTY.md)).
 
 ---
