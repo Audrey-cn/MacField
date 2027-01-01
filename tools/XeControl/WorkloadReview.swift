@@ -23,7 +23,19 @@ struct WorkContext: Codable {
     var stamp:SeriesStamp?
     var stampLost:Bool?
     var failedSeries:UUID?
+    var recordedSeconds:Double?
     static func valid(_ n:Int) -> Bool { (1...1_000_000_000).contains(n) }
+}
+
+extension SessionSummary {
+    // Only new browser recordings have independent start/stop timestamps.
+    // A missing interval at either edge must not turn into a time saving.
+    var comparisonSeconds:Double? {
+        guard let duration=context?.recordedSeconds else { return activeSeconds }
+        guard workload == .browser, let sampled=activeSeconds, duration.isFinite,
+              duration >= 10, duration >= sampled-0.05, duration < sampled+2.5 else {return nil}
+        return duration
+    }
 }
 
 extension Workload {
@@ -81,7 +93,7 @@ enum RunFinding {
 }
 
 enum ReviewGate: Equatable {
-    case baseline, expired, amount, confirm, interrupted, brief, app, scope, relay, identity, link, ready
+    case baseline, expired, amount, confirm, interrupted, timing, brief, app, scope, relay, identity, link, ready
     static func check(_ run:SessionSummary, _ old:SessionSummary?) -> Self {
         guard let id = run.context?.baseline else { return .baseline }
         guard let old, old.id == id, run.id > id, run.workload == old.workload else { return .expired }
@@ -89,6 +101,8 @@ enum ReviewGate: Equatable {
         guard run.context?.matched == true, run.context?.change != nil else { return .confirm }
         guard run.gaps == 0, old.gaps == 0 else { return .interrupted }
         guard let a = run.activeSeconds, let b = old.activeSeconds, a.isFinite, b.isFinite, a >= 10, b >= 10 else { return .brief }
+        guard (run.context?.recordedSeconds == nil) == (old.context?.recordedSeconds == nil),
+              run.comparisonSeconds != nil, old.comparisonSeconds != nil else { return .timing }
         guard run.context?.stampLost != true,old.context?.stampLost != true,
               run.context?.stamp == old.context?.stamp,run.context?.stamp?.valid != false else {return .identity}
         if run.appUsage?.pair != nil || old.appUsage?.pair != nil {
@@ -113,6 +127,7 @@ enum ReviewGate: Equatable {
         case .amount: l.t("请填写实际完成量。任务量不同时仅保留读数。","Enter actual work completed. Different amounts cannot be scored.")
         case .confirm: l.t("确认输入和输出质量可比后才计算变化。","Confirm equivalent input and output quality to evaluate changes.")
         case .interrupted: l.t("记录有间断，无法评估变化。","Gaps prevent evaluation.")
+        case .timing: l.t("计时方式不同或采样未覆盖录制时段，请重新建立基准。","Timing methods differ or sample coverage is insufficient. Start a new baseline.")
         case .brief: l.t("两次连续采样都需至少 10 秒。","Both recordings need 10 continuous seconds.")
         case .identity: l.t("程序校验值变化或缺失。确认程序版本后重建基准。","App check missing or changed. Check versions and start a new series.")
         case .link: l.t("两端程序或连接未持续核实。请启用程序校验，等双方连接稳定再建立基准。","Check both apps and their connection. Enable app checks and start once connected.")
@@ -130,8 +145,8 @@ struct WorkResult {
     let joulesPerUnit: Double?
     let energyPercent: Double?
     init?(_ run:SessionSummary, _ old:SessionSummary?) {
-        guard ReviewGate.check(run,old) == .ready, let old, let seconds = run.activeSeconds,
-              let reference = old.activeSeconds, let n = run.context?.units else { return nil }
+        guard ReviewGate.check(run,old) == .ready, let old, let seconds = run.comparisonSeconds,
+              let reference = old.comparisonSeconds, let n = run.context?.units else { return nil }
         timePercent = (seconds/reference-1)*100
         if run.completeEnergy, old.completeEnergy, let a = run.packageWh, let b = old.packageWh,
            a.isFinite,b.isFinite,a>0,b>0,(a*3600).isFinite,(100*a/b).isFinite {
@@ -279,6 +294,7 @@ struct RepeatedReview {
     let outcome:Outcome
     let issue:ReviewIssue?
     let ordered:[Double]
+    let recorded:Bool
     let times:FiveReadings
     let energy:FiveReadings?
     let joulesPerUnit:[Double?]
@@ -308,12 +324,13 @@ struct RepeatedReview {
               ReviewGate.check(adjustment,baseline) == .ready,ReviewGate.check(restored,baseline) == .ready
               else { return nil }
         let all=[first,firstTrial,baseline,adjustment,restored]
-        ordered=all.compactMap { $0.activeSeconds }
+        recorded=first.context?.recordedSeconds != nil
+        ordered=all.compactMap { $0.comparisonSeconds }
         guard let times=FiveReadings(ordered,minimum:1),let units=first.context?.units,units>0 else{return nil}
         self.times=times
         // A one-second boundary is a larger fraction of a short sample.
         // Use it as a conservative screen, not a sensor error estimate.
-        energyTolerance=max(0.05,1/(ordered.min() ?? 10))
+        energyTolerance=max(0.05,1/(all.compactMap{$0.activeSeconds}.min() ?? 10))
         joulesPerUnit=all.map { run -> Double? in
             guard run.completeEnergy,let wh=run.packageWh,wh>0,wh.isFinite else{return nil}
             let unit=wh*3600/Double(units)
@@ -407,8 +424,8 @@ struct RestorationReview {
         return WorkResult(adjustment,baseline) != nil && WorkResult(restored,baseline) != nil
     }
     var finding:TrialFinding? {
-        guard paired, let adjustment, let restored, let first=baseline.activeSeconds,
-              let middle=adjustment.activeSeconds, let last=restored.activeSeconds else { return nil }
+        guard paired, let adjustment, let restored, let first=baseline.comparisonSeconds,
+              let middle=adjustment.comparisonSeconds, let last=restored.comparisonSeconds else { return nil }
         if let issue {return .evidence(issue)}
         guard [baseline,adjustment,restored].allSatisfy({ RunFinding($0) == .observed }) else { return .checkHealth }
         if [baseline,adjustment,restored].contains(where:{ AppDiagnosis($0) == .crowded }) { return .competing }
@@ -426,11 +443,12 @@ struct RestorationReview {
         if let repeated {
             return t("两次调整和恢复，共五轮。","Two trials with restoration, five runs. ")+repeated.message(lang)
         }
-        let delta = String(format:t("恢复后采样时长相对基准 %+.1f%%。","Sample time after restoration vs. baseline %+.1f%%. "),result.timePercent)
+        let recorded=baseline.context?.recordedSeconds != nil
+        let delta = String(format:recorded ? t("恢复后录制用时相对基准 %+.1f%%。","Recorded time after restoration vs. baseline %+.1f%%. ") : t("恢复后采样时长相对基准 %+.1f%%。","Sample time after restoration vs. baseline %+.1f%%. "),result.timePercent)
         guard paired, let adjustment, let changed = WorkResult(adjustment,baseline) else {
             return delta+t("缺少同量的调整记录，只能核对恢复前后的两次读数。","No comparable trial. Only the baseline and follow-up can be compared.")
         }
-        return String(format:t("相对基准，调整后采样时长 %+.1f%%，恢复后 %+.1f%%。","Sample time vs. baseline – trial %+.1f%%, after restoration %+.1f%%. "),changed.timePercent,result.timePercent)
+        return String(format:recorded ? t("相对基准，试用录制用时 %+.1f%%，恢复后 %+.1f%%。","Recorded time vs. baseline – trial %+.1f%%, after restoration %+.1f%%. ") : t("相对基准，调整后采样时长 %+.1f%%，恢复后 %+.1f%%。","Sample time vs. baseline – trial %+.1f%%, after restoration %+.1f%%. "),changed.timePercent,result.timePercent)
             + (finding?.message(lang) ?? "")
     }
 }
@@ -445,7 +463,7 @@ struct RepeatedDetails:View {
             VStack(alignment:.leading,spacing:7) {
                 Grid(alignment:.leading,horizontalSpacing:16,verticalSpacing:5) {
                     GridRow {
-                        Text(t("轮次","Run"));Text(t("采样秒数","Seconds"));Text(t("封装 J / 单位","Package J / unit"))
+                        Text(t("轮次","Run"));Text(review.recorded ? t("录制秒数","Recorded s") : t("采样秒数","Sampled s"));Text(t("封装 J / 单位","Package J / unit"))
                     }.foregroundStyle(.secondary)
                     ForEach(0..<5,id:\.self) { i in
                         GridRow {
@@ -546,7 +564,7 @@ struct RetestDrift {
         }
         guard result.finding == .variable, let middle=result.adjustment else {return nil}
         let rows=[result.baseline,middle,run]
-        return Self(rows.compactMap{$0.activeSeconds},workers:workers,
+        return Self(rows.compactMap{$0.comparisonSeconds},workers:workers,
                     packageWh:rows.compactMap{$0.completeEnergy ? $0.packageWh : nil})
     }
 
@@ -625,7 +643,7 @@ struct SeriesReview {
                   RunFinding(row) == .observed,AppDiagnosis(row) != .crowded,
                   let app=row.appUsage,(app.outsidePeak ?? 0)==0 else {state = .conditions;return}
         }
-        let seconds=runs.compactMap{$0.activeSeconds}
+        let seconds=runs.compactMap{$0.comparisonSeconds}
         let wh=runs.compactMap{ $0.completeEnergy ? $0.packageWh : nil }
         concurrency=settings
         if let before=settings?.before,let unstable=RetestDrift(seconds,workers:before,packageWh:wh) {
@@ -643,7 +661,7 @@ struct SeriesReview {
             return (.similar,nil)
         }
         (state,timeMargin)=ranges(seconds,minimum:1,threshold:0.05)
-        energyMargin=ranges(wh,minimum:0,threshold:max(0.05,1/(seconds.min() ?? 10))).1
+        energyMargin=ranges(wh,minimum:0,threshold:max(0.05,1/(runs.compactMap{$0.activeSeconds}.min() ?? 10))).1
     }
     func text(_ l:Lang)->String {
         let t=l.t
@@ -784,8 +802,8 @@ struct RestorationCard:View {
         VStack(alignment:.leading,spacing:7) {
             Label(t("恢复后复核","After restoration")+" · "+result.baseline.workload.name(lang),
                   systemImage:"checklist").font(.headline)
-            if result.repeated==nil,result.paired, let first=result.baseline.activeSeconds,
-               let middle=result.adjustment?.activeSeconds, let last=result.restored?.activeSeconds {
+            if result.repeated==nil,result.paired, let first=result.baseline.comparisonSeconds,
+               let middle=result.adjustment?.comparisonSeconds, let last=result.restored?.comparisonSeconds {
                 let peak=max(first,middle,last)
                 VStack(spacing:4) {
                     bar(t("原设置","Original"),first,peak,.secondary)
@@ -799,7 +817,7 @@ struct RestorationCard:View {
             }
             if result.paired {
                 Text(result.repeated == nil
-                     ? t("采样时长差值须同时超过 1 秒和 5%。请在原应用核对设置。","Sample time differences must exceed both 1 s and 5%. Verify settings in the app.")
+                     ? t("用时差值须同时超过 1 秒和 5%。请在原应用核对设置。","Time differences must exceed both 1 s and 5%. Verify settings in the app.")
                      : t("同一设置波动须在 5% 以内。两组用时须相差超过 1 秒和 5%。","Spread must stay within 5% per setting. Times must differ by over 1 s and 5% between settings."))
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -1040,7 +1058,8 @@ struct WorkloadReview: View {
         let time = s.activeSeconds.map { String(format:"%.1f s",$0) } ?? "—"
         let thermal = s.thermalSamples.flatMap { $0 > 0 ? "\(s.thermalAlerts ?? 0)/\($0)" : nil } ?? "—"
         let pressure = s.knownPressure > 0 ? "\(s.elevated)/\(s.knownPressure)" : "—"
-        return [t("有效采样 ","Sampled ")+time,t("内存压力升高 ","Memory alerts ")+pressure,
+        let duration=s.context?.recordedSeconds.map { t("录制用时 ","Recorded ")+String(format:"%.2f s",$0)+"   ·   " } ?? ""
+        return [duration+t("有效采样 ","Sampled ")+time,t("内存压力升高 ","Memory alerts ")+pressure,
                 t("温控警告 ","Thermal alerts ")+thermal,t("间断 ","Gaps ")+(s.gaps.map(String.init) ?? "—")].joined(separator:"   ·   ")
     }
     private var outcome:String {
@@ -1052,7 +1071,8 @@ struct WorkloadReview: View {
         if let old,let issue=ReviewIssue.issue([old,run],in:history.records) {return issue.message(lang)}
         let energy = r.energyPercent.map { String(format:"%+.1f%%",$0) } ?? t("覆盖不足","Incomplete")
         let cost = r.joulesPerUnit.map { String(format:"%.4g J",$0) } ?? "—"
-        return String(format:t("采样时长 %+.1f%%","Sample time %+.1f%%"),r.timePercent)+"   ·   "+t("封装能耗 ","Package energy ")+energy+"   ·   "+t("每单位 ","Per unit ")+cost
+        let label = run.context?.recordedSeconds == nil ? t("采样时长 %+.1f%%","Sample time %+.1f%%") : t("录制用时 %+.1f%%","Recorded time %+.1f%%")
+        return String(format:label,r.timePercent)+"   ·   "+t("封装能耗 ","Package energy ")+energy+"   ·   "+t("每单位 ","Per unit ")+cost
     }
     var body: some View {
         let t = lang.t

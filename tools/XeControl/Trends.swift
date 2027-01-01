@@ -451,6 +451,7 @@ private final class HistoryLease {
         pendingRestore = nil
     }
     private var recordingStamp:SeriesStamp?
+    private var browserStart:ContinuousClock.Instant?
     enum BindingState { case ready, select, different, confirm, scope, identity }
     func binding(_ run:SessionSummary) -> BindingState {
         guard run.observesApp else { return focus.target == nil && !focus.unavailable ? .ready : .different }
@@ -574,11 +575,22 @@ private final class HistoryLease {
         }
         savedAt = nil
         workload = kind
+        // Follow a legacy reference on its original clock for the entire chain.
+        let reference = records.first { $0.id == retest?.baseline }
         start = Date()
+        if kind == .browser && (retest == nil || reference?.context?.recordedSeconds != nil) {
+            browserStart = .now
+        }
     }
     @discardableResult func save() -> Bool {
+        let elapsed = browserStart.map { $0.duration(to: .now).components }
         guard var summary, !saveError, !records.contains(where:{ $0.id == summary.id }) else { return false }
         summary.context = retest
+        if let elapsed {
+            var context = summary.context ?? WorkContext()
+            context.recordedSeconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+            summary.context = context
+        }
         if recordingStamp != nil || (retest==nil && focus.checkSeries) {
             var context=summary.context ?? WorkContext()
             if let stamp=recordingStamp,SeriesStamp(focus,series:stamp.series)==stamp {
@@ -721,7 +733,7 @@ private final class HistoryLease {
     @Published var paused = false { didSet { reconcile() } }
     @Published var workload = Workload.editing
     private var totals = SessionTotals()
-    @Published var start: Date? { didSet { if start == nil { retest = nil; recordingStamp=nil }; totals = SessionTotals(); focus.record(start,browser:workload == .browser); reconcile() } }
+    @Published var start: Date? { didSet { browserStart=nil; if start == nil { retest = nil; recordingStamp=nil }; totals = SessionTotals(); focus.record(start,browser:workload == .browser); reconcile() } }
     var summary: SessionSummary? {
         guard start != nil else { return nil }
         return SessionSummary(totals,workload:workload)

@@ -36,6 +36,12 @@ The JSON lists recompiled files and whether the link ran. Start a new cache afte
 python3 -IBS tests/xe_workloads/dashboard_build.py --paired
 ```
 
+## 浏览器复测 / Browser comparisons
+
+新版浏览器记录从开始录制计到保存操作。比较用时看「录制用时」，核对能耗和服务覆盖看「有效采样」。两次都需连续采样至少 10 秒。请在相同的任务边界开始和结束录制。沿用旧基准时整组仍按有效采样时长比较。要使用新计时方式，请新建基准。
+
+New browser comparisons measure elapsed time from the start of recording until you press Save. Start and stop at the same workload boundaries each time. Power and service coverage still use sampled intervals. Each run needs at least 10 seconds of continuous samples. An existing baseline keeps its original timing method. Start a new baseline to use recorded time.
+
 ## 界面与图标 / Interface and artwork
 
 [多端互联](../../docs/media/connectivity-zh.png) · [图形与显示](../../docs/media/graphics-zh.png) · [本机概览](../../docs/media/overview-zh.png) · [Device Hub](../../docs/media/connectivity-en.png) · [Display controls](../../docs/media/graphics-en.png) · [System overview](../../docs/media/overview-en.png)
