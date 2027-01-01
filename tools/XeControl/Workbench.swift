@@ -527,7 +527,7 @@ private struct LoginPreferences:View {
                     Button(t("登录项设置","Login Items")) { SMAppService.openSystemSettingsLoginItems() }
                 }
             } else {
-                PreferenceSelection(title:t("开机自启动","Open at login"),selection:Binding(get:{launchMode},set:select),
+                PreferenceSelection(title:t("开机自启动","Open at login"),selection:Binding(get:{launchMode},set:{ select($0) }),
                     options:[(.off,t("关闭","Off")),(.silent,t("静默启动","Start silently")),(.window,t("显示主窗口","Show window"))],
                     unavailable:menuEnabled ? nil : .silent) {
                     PreferenceIcon(symbol:"power")

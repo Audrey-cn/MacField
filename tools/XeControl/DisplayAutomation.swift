@@ -198,7 +198,7 @@ struct DisplayAutomationSettings: View {
     private var rules: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle(lang.t("切换应用时预览显示场景", "Preview display scenes when switching apps"),
-                   isOn: Binding(get: { automation.settings.enabled }, set: automation.enable))
+                   isOn: Binding(get: { automation.settings.enabled }, set: { automation.enable($0) }))
             Text(lang.t("在图形页确认预览，15 秒内未确认会自动还原。",
                         "Confirm in Graphics within 15 seconds or the previous settings return."))
                 .font(.caption).foregroundStyle(.secondary)

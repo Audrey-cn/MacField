@@ -150,6 +150,9 @@ final class LanSoundCapture: @unchecked Sendable {
     private var pending = Data()
     private let output: AVAudioPCMBuffer
     private let converter: AVAudioConverter
+    // The macOS 26 SDK requires a Sendable input block. Only the converter
+    // queue arms a slot. Repeated pulls must not resubmit the same PCM.
+    private let converterInput = OSAllocatedUnfairLock<Int?>(initialState: nil)
     private let deliver: @Sendable (UInt64, Data) -> Void
 
     init(format: AudioStreamBasicDescription, deliver: @escaping @Sendable (UInt64, Data) -> Void) throws {
@@ -209,15 +212,16 @@ final class LanSoundCapture: @unchecked Sendable {
 
     private func drain() {
         while ready.wait(timeout: .now()) == .success {
-            let slot = slots[read]
+            let index = read
             read = (read + 1) % slots.count
-            convert(slot)
+            convert(index)
             available.signal()
         }
     }
 
-    private func convert(_ slot: Slot) {
+    private func convert(_ index: Int) {
         guard deadline.withLock({ $0 != nil }) else { return }
+        let slot = slots[index]
         let stamp = AudioConvertHostTimeToNanos(slot.host) / 1000
         let expected = origin + UInt64(Double(inputFrames) * 1e6 / rate)
         let gap = abs(Double(stamp) - Double(expected))
@@ -237,11 +241,14 @@ final class LanSoundCapture: @unchecked Sendable {
         }
         inputFrames += UInt64(slot.input.frameLength)
         nextSample = slot.sample.map { $0 + Double(slot.input.frameLength) }
-        var supplied = false
-        let status = converter.convert(to: output, error: nil) { _, state in
-            state.pointee = supplied ? .noDataNow : .haveData
-            defer { supplied = true }
-            return supplied ? nil : slot.input
+        converterInput.withLock { $0 = index }
+        let status = converter.convert(to: output, error: nil) { [self] _, state in
+            let next = converterInput.withLock { pending in
+                defer { pending = nil }
+                return pending
+            }
+            state.pointee = next == nil ? .noDataNow : .haveData
+            return next.map { slots[$0].input }
         }
         if status == .error {
             flush()
