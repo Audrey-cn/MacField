@@ -112,6 +112,46 @@ def render_wait(text, stamps):
     return UNKNOWN
 
 
+def render_progress(text, stamps, render, copy):
+    """Recognize a returned write at an empty tail with a later outstanding stamp.
+
+    No search for packet-like data beyond HEAD. A post-reset sample can include
+    recovery writes, so this does not identify a failed instruction or app.
+    """
+    if not stamps or (render, copy) != ("idle", "idle"):
+        return UNKNOWN
+    prefix = "RING_BUFFER_PRB0_"
+    head, tail, ctl = (register(text, prefix + key) for key in ("HEAD", "TAIL", "CTL"))
+    # Only the non-wrapping, enabled 32 KiB window observed on this build.
+    if head is None or head != tail or not 52 <= head < 32768 or head % 8 or ctl != 0x7001:
+        return UNKNOWN
+    headers = re.findall(r"\bGFXREG_RENDERDEBUG_IPEHR\s*:\s*(0x[0-9a-f]{1,8})\b", text, re.I)
+    if not 1 <= len(headers) <= 2 or any(int(v, 16) != 0x03800000 for v in headers):
+        return UNKNOWN
+    words = render_window(text)
+    starts = re.findall(r"^\s*Start Offset\s*:\s*(0x[0-9a-f]{1,8})\b", text, re.M)
+    cursors = re.findall(r"^\s*Head Offset\s*:\s*(0x[0-9a-f]{1,8})\b", text, re.M)
+    if len(starts) != 1 or len(cursors) != 1 or int(cursors[0], 16) != head - 4:
+        return UNKNOWN
+    end = (head - int(starts[0], 16)) // 4
+    if not 13 <= end <= len(words) or int(starts[0], 16) % 4:
+        return UNKNOWN
+    packet = words[end - 13:end]
+    scratch, address, value = packet[2], packet[8], packet[10]
+    if not scratch or scratch % 4096 or packet != [
+            0x7a000204, 0x50107021, scratch, 0, 0, 0,
+            0x7a000004, 0x104598, address, 0, value, 0, 0x03800000]:
+        return UNKNOWN
+    slot, extra = divmod(address - scratch - 4096, 64)
+    if extra or not 0 <= slot < 24:
+        return UNKNOWN
+    sent, returned = stamps[slot]
+    outstanding = [i for i, (a, b) in enumerate(stamps[:60]) if a != b]
+    if outstanding == [slot] and value == returned and 0 < (sent - returned) % (1 << 32) < (1 << 31):
+        return "idle-tail-returned-later-stamp-outstanding"
+    return UNKNOWN
+
+
 def summarize(text):
     header = text[:1400]
     if not re.search(r"\b25G342\b", header) or not re.search(r"\bIntel UHD Graphics 770\b", header):
@@ -127,6 +167,7 @@ def summarize(text):
         "copyHeader": copy_header,
         "copyHeadTail": position,
         "renderWait": render_wait(text, stamps),
+        "renderProgress": render_progress(text, stamps, render, copy),
         "stampTable": ("different" if any(a != b for a, b in stamps[:60]) else "equal")
         if stamps else UNKNOWN,
     }

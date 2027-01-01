@@ -30,6 +30,10 @@ python3 -B scripts/macfield_gpu.py --json ./reports/*.gpuRestart
 
 `render` 和 `copy` 分别对应渲染、复制引擎。`stopped` 表示报告标记挂起，`idle` 表示采样时空闲，`insufficient` 表示证据不足。已有一次事故的 16 份报告中，1 份标记渲染挂起，15 份渲染空闲，复制引擎均空闲。这批记录无法定位复制等待的生产者。
 
+若两边均为 `idle`，仍要看 `renderProgress`。`idle-tail-returned-later-stamp-outstanding` 表示渲染队列的头尾相等，队尾完成指令与已返回值相符，同槽仍有后续提交未返回。已在同一次停顿的两份报告上核对。保留现场，停止复测。报告无法确定应用归属或哪条指令出了问题。
+
+If both rings are idle, check `renderProgress`. The outstanding-stamp result ties the last completion packet at the sampled tail to the returned value. The same slot still has a later submission outstanding. Two reports from one incident matched. Preserve the reports and stop testing. This observation cannot identify the responsible app or instruction.
+
 This offline parser groups local UHD 770 reports on 25G342. Counts refer to input files, including duplicates. A stopped flag reflects the report wording. An idle sample does not establish continued health. An insufficient field needs more evidence. Share only a reviewed summary. Keep original reports local and never reproduce a hang for this check.
 
 ## 匿名报告

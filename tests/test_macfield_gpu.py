@@ -67,6 +67,31 @@ class GPUReports(unittest.TestCase):
                     sample.replace("Dumping RCS", "Dumping BCS")):
             self.assertEqual(summarize(bad)["renderWait"], "insufficient")
 
+    def test_idle_tail_has_an_outstanding_render_stamp(self):
+        # The words after the sampled tail must not be mistaken for executed work.
+        packet = [0x7a000204, 0x50107021, 4096, 0, 0, 0,
+                  0x7a000004, 0x104598, 8192 + 5 * 64, 0, 6, 0, 0x03800000]
+        words = [0]*3 + packet + packet
+        lines = [HEADER, "RCS Ring is: - idle", "BCS Ring is: - idle",
+                 "GFXREG_RING_BUFFER_PRB0_HEAD: 0x40", "GFXREG_RING_BUFFER_PRB0_TAIL: 0x40",
+                 "GFXREG_RING_BUFFER_PRB0_CTL: 0x7001", "GFXREG_RENDERDEBUG_IPEHR: 0x03800000"]
+        lines.extend(f"{n}: 0x8 0x6" if n == 5 else f"{n}: 0x0 0x0" for n in range(64))
+        lines.extend(["Dumping RCS ring buffer contents:", "Start Offset: 0x0",
+                      "Head Offset : 0x3c", f"End Offset: {len(words)*4:#x}"])
+        lines.extend(f"0x{i*4:08x} : 0x{value:08x}" for i, value in enumerate(words))
+        lines.append("AubList -d " + " ".join(hex(value) for value in words))
+        sample = "\n".join(lines)
+        self.assertEqual(summarize(sample)["renderProgress"], "idle-tail-returned-later-stamp-outstanding")
+        for old, new in [("0x8 0x6", "0x6 0x6"), ("0x8 0x6", "0x8 0x5"),
+                         ("0x8 0x6", "0x3 0x6"), ("TAIL: 0x40", "TAIL: 0x48"),
+                         ("0x3c", "0x38"), ("0x7001", "0x7000"),
+                         ("5: 0x8", "4: 0x8"), ("9: 0x0", "9: 0x1"),
+                         ("0x00002140", "0x00002144"), ("0x2140", "0x2144"),
+                         ("BCS Ring is: - idle", "BCS Ring is: Appears hung")]:
+            self.assertEqual(summarize(sample.replace(old, new, 1))["renderProgress"], "insufficient")
+        conflict = sample + "\nGFXREG_RENDERDEBUG_IPEHR: 0x0"
+        self.assertEqual(summarize(conflict)["renderProgress"], "insufficient")
+
     def test_cli_groups_and_redacts(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "private-user.gpuRestart"
