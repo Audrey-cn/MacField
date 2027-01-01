@@ -6,15 +6,36 @@ On the tested system, a compute write to faces 42–47 of a cube view overwrote 
 
 ## 适用范围 / Scope
 
-- [写入槽识别](SkyCubeBridge.mm)用计算管线反射查找直接绑定的单个只写 Cube。仅在目标硬件和系统构建加载。创建管线时请求绑定信息会增加工作量，未评估其他应用的冷启动成本。
-- [绑定处理](cube_write.h)仅对私有 RGBA16Float、单级、非零起始面的 Cube 视图启用。为写入槽创建同级、同起始面、六层的 2DArray 视图，指向原来的纹理存储。切回读取管线时恢复 Cube。无像素复制。
-- 仅覆盖这里验证过的 Metal 计算编码器。参数缓冲区、读写混合、其他格式、其他驱动和商业游戏均未验证。驱动类名和行为可能随系统版本变化。
+- [视图识别](SkyCubeBridge.mm)仅针对 25G342、A780 rev 04 及已验证的 Intel 驱动映像。首次创建私有、可写、单级、非零起始面的 RGBA16Float Cube 视图时才接入计算编码器。加载库、编译源码或创建管线都不会触发。
+- [绑定处理](cube_write.h)从当前管线取实际特化的函数。只给直接绑定、单个、只写的 Cube 槽传入同一存储、同级、同起始面的六层 2DArray 视图。切回读取时还原 Cube。结果跟随管线对象缓存，包含无需修复的读取槽。没有像素复制。
+- 支持先绑定纹理或先设置管线。调用 `newTextureViewWithDescriptor:` 时，只有该驱动继承了会抛出异常的 Metal 基类实现且符合修复条件，才转到带通道映射的等价入口。其他请求照旧处理。
+- 依赖此版本的非公开驱动接口和编码器布局。驱动映像不匹配时不启用。参数缓冲区、读写混合、其他格式、其他驱动和商业游戏未验证。
 
-The layer intercepts the Intel compute encoder inside the selected process. It uses pipeline reflection to identify direct, single, write-only Cube bindings. For an eligible private, single-mip RGBA16Float view at a nonzero slice it passes a six-slice 2DArray sibling to the driver. Readers retain the original Cube. No pixel copy is involved. Argument buffers, read-write slots, other formats, other drivers and commercial games have not been verified.
+The host links `CubeWrite.o` and calls `xeInstallCubeViewHooks(Class)` after its process exclusions. No device enumeration occurs inside the driver. The bridge checks the Intel image UUID, macOS build and PCI identity. It starts tracking bindings only after the first eligible private, writable, single-mip RGBA16Float Cube view at a nonzero face. The active pipeline's specialized function identifies direct, single, write-only slots. Reads keep the original Cube. No pixels are copied. The implementation depends on private driver interfaces and a specific encoder layout.
 
-## 系统桥实测 / Host integration
+## 预编译着色器 / Precompiled shaders
 
-13900 的实验系统桥已接入本模块。正常启动原版 Godot 4.3 即可生效，未给应用设置加载库的环境变量。下面是[独立一轮的三视角结果](system.csv)。Forward+ 保留原有反射数组、8 层粗糙度和 MSAA 设置值 2。
+两版测试库的 `reflectionForFunctionWithName:` 均返回空。测试中的函数常量能把同一名称、同一槽位从采样切到写入。按实际管线取函数反射后，离线库和运行时源码共用一条修复路径。普通计算不再承担上一版创建管线时额外请求绑定信息的开销。
+
+| 13900 · UHD 770 | 旧桥错误数 | 新桥错误数 |
+| --- | ---: | ---: |
+| 文件加载，CubeArray 和 2DArray 底图各自的面回读与采样 | 各 432/432 | 各 0/432 |
+| 内存加载，同步、异步、批量绑定、清槽和切换 | 168/480 | 0/480 |
+| [同槽特化](CubeSpecial.mm)，采样 → 写入 → 采样 | 30/54 | 0/54 |
+
+互换文件和内存加载方式后也通过。特化测试另外覆盖显式通道映射与纹理视图描述符，两种入口各 54 项正确。旧驱动的描述符入口曾使独立探针因未识别选择器退出。新版实测全程无新增 GPU 重置。
+
+Both offline libraries returned nil for library-level reflection. Inspecting the specialized function at binding time covers both file and in-memory libraries, including a single slot alternating between sampling and writing. The same tests passed with the two loading methods exchanged. Only the affected descriptor is translated on the tested inherited stub.
+
+**独显对照。** 首次使用 Metal 3.1 离线样本时，RX 5700 XT 面回读正确，采样却错了 360/432。单独回读方向向量发现，该卡从局部 `float3[6]` 表读出六个零向量。停用修复仍复现。改用等价算术得到 ±X、±Y、±Z 后，两卡都在原来的面中心采样，保持原检查数量。这只修正测试输入，没有改动 AMD 驱动。
+
+**开销。** 普通进程不会为库或计算管线额外请求反射。预编译混合库中，三个进程在创建目标视图前后，普通管线创建耗时中位数为 21.21 → 21.17 微秒，停用对照为 21.04 → 21.19 微秒。触发后编码器仍有检查成本。故意多绑一张未使用的 Cube 时，每次编码为 2.31 → 2.68 微秒，停用时为 2.34 → 2.37 微秒。各进程取 31 组中位数，每组 48 次管线创建或 64 次编码。这是 CPU 提交前的计时。
+
+The RX 5700 XT offline control used arithmetic unit directions after the local lookup table returned zero vectors. The same six face centers were sampled. A mixed library showed no consistent pipeline creation penalty. After activation, a synthetic extra unused Cube binding raised encoding time from 2.31 to 2.68 µs, compared with 2.34 to 2.37 µs with the fix disabled.
+
+## 运行时实景对照 / Runtime scene
+
+13900 的实验系统桥已接入本模块。正常启动原版 Godot 4.3 即可生效，未给应用设置加载库的环境变量。下表为[上一版系统桥的三视角结果](system.csv)。Forward+ 保留原有反射数组、8 层粗糙度和 MSAA 设置值 2。
 
 | UHD 770 · Forward+ | RGB 平均绝对差 / MAE | 差值超过 8 的像素 / Pixels over 8 | 引擎每帧 / Engine ms |
 | --- | ---: | ---: | ---: |
@@ -23,13 +44,11 @@ The layer intercepts the Intel compute encoder inside the selected process. It u
 | 重开 / Relaunch | 0.406 | 293 | 17.70 |
 | 单独停用 / Disabled | 7.360 | 688,222 | 17.71 |
 
-系统桥只在目标驱动同步或异步编译的 Metal 源码同时出现 `texturecube` 和 `write` 时，开始为该进程后续计算管线请求绑定信息。源码匹配仅触发检查，实际替换仍需通过写入槽和纹理视图两项判定。只加载预编译库的程序无法触发这条路径。进程启动前设置 `XE_CUBE_WRITE_DISABLE=1` 可单独停用。系统桥与独立库会避免重复处理。公开构建不安装驱动，也不包含签装好的系统包。
+[检测程序](CubeSystemCheck.mm)确认普通计算和异步编译后两个编码器方法仍由 Intel 原驱动处理，创建符合条件的视图后才转到系统桥。三次普通计算各 16 项正确，未请求的管线反射仍为空。独显和停用对照保持原路径。程序启动前设置 `XE_CUBE_WRITE_DISABLE=1` 可停用本修复。
 
-[CubeSystemCheck](CubeSystemCheck.mm) 在普通计算后异步编译 Cube 写入着色器。13900 上两个编码器方法由 Intel 原驱动转到系统桥，切换前后各 16 个结果正确，未请求的反射仍为空。独显及停用对照均未切换。原生两种底图各 432 个样本、480 项绑定检查均无误。无新增 GPU 重置。
+[本轮实景](precompiled.csv)独立复核同一驾驶路线，`previous` 是上一版系统桥，`preview` 为隔离候选，`fixed1` 和 `fixed2` 是新版系统桥直接运行。两次重开与独显的平均色差均为 0.406，引擎绘制为每帧 17.65 和 17.59 毫秒。Godot 用于验证运行时画质，预编译结果来自上方原生探针。
 
-**创建管线的代价。** 对同一条已热身的普通计算管线，每组重复创建 192 次，取 9 组均值的中位数。3 次独立进程在触发前后分别为 20.76 → 25.40、7.14 → 8.91、20.94 → 25.68 微秒。停用时也出现过 7 和 20 微秒两档间的切换。该测量只涉及重复创建，不能推算为每帧开销。
-
-The lab host links `CubeWrite.o` and calls `xeInstallCubeSourceHooks(Class)` on the Intel device class after its process exclusions and compiler hooks. It never enumerates devices during driver loading. The first runtime MSL source containing both `texturecube` and `write` enables binding reflection for subsequent compute pipelines in that process. Precompiled-only clients do not trigger it. Stock Godot needed no extra library. Repeated warm pipeline creation cost 1.8–4.7 µs more after activation in three runs. Controls also varied between runs. This measures creation time only. The build here does not install or distribute a system driver. The standalone option remains available for independent tests.
+The original Godot scene checks runtime rendering quality. The native Metal probes separately verify offline libraries. The build here does not install or distribute a system driver. On a host with this module already active, launch the clients directly. Set `XE_CUBE_WRITE_DISABLE=1` before launch to disable it.
 
 ## 构建与退出 / Build and rollback
 
@@ -53,6 +72,21 @@ Use one command at a time, checking for new GPU reset reports before and after e
 ```sh
 env DYLD_INSERT_LIBRARIES="$out/MacFieldCube.dylib" "$out/SkyCubeArray" Intel --full
 env DYLD_INSERT_LIBRARIES="$out/MacFieldCube.dylib" "$out/SkyCubeBindings" Intel
+```
+
+### 独立预编译验证 / Offline library probes
+
+安装了 Xcode Metal Toolchain 的开发机可增加 `--metallib`，同时构建三个离线库和特化测试程序。以下命令用于已接入模块的测试机。保持逐项运行和重置检查。离线加载失败时客户端直接退出。
+
+Build the optional fixtures with the Metal toolchain. Use these commands one at a time on a configured test host. Explicit library loads have no source fallback.
+
+```sh
+out="$(mktemp -d)/build"
+bash build.sh "$out" --metallib
+"$out/SkyCubeArray" Intel --full --metallib-url "$out/SkyCubeArray.metallib"
+"$out/SkyCubeBindings" Intel --metallib-data "$out/SkyCubeBindings.metallib"
+"$out/CubeSpecial" "$out/CubeSpecial.metallib"
+"$out/CubeSystemCheck" Intel --cube
 ```
 
 ## 独立库实测 / Standalone results

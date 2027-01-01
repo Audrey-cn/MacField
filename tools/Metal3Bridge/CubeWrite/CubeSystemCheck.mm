@@ -143,6 +143,21 @@ int main(int argc, char **argv) {
         printf("cube_async_success=%d error_code=%ld reflection_nonnull=%d bindings=%lu\n",
                cubeState != nil, long(failure.code), cubeReflection != nil,
                (unsigned long)cubeReflection.bindings.count);
+        if (!cubeState) return 2;
+        // Compiling the shader is insufficient. The encoder should still be
+        // native until a real, nonzero private cube view is created.
+        if (arithmetic(true)) return 2;
+        auto td = [MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:MTLPixelFormatRGBA16Float
+                                                                       size:4 mipmapped:NO];
+        td.textureType = MTLTextureTypeCubeArray;
+        td.arrayLength = 2;
+        td.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
+        td.storageMode = MTLStorageModePrivate;
+        auto parent = [gpu newTextureWithDescriptor:td];
+        auto view = [parent newTextureViewWithPixelFormat:td.pixelFormat textureType:MTLTextureTypeCube
+                                                  levels:NSMakeRange(0,1) slices:NSMakeRange(6,6)];
+        if (!view || view.parentRelativeSlice != 6) return 2;
+        puts("created_nonzero_view=1");
         int final = arithmetic(true);
         if (final == 2 || !cubeState) return 2;
         return ok && !cubeReflection && !final ? 0 : 1;

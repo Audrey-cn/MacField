@@ -1,10 +1,15 @@
-#import <Metal/Metal.h>
+#include "cube_client.h"
 #include <cstdio>
+#include <cstring>
 #include <initializer_list>
 
 static const char *shader = R"(
 #include <metal_stdlib>
 using namespace metal;
+float3 cubeAxis(uint face) {
+    const float sign = (face & 1u) ? -1.0f : 1.0f;
+    return float3(face < 2u ? sign : 0.0f, face / 2u == 1u ? sign : 0.0f, face >= 4u ? sign : 0.0f);
+}
 kernel void paint(texturecube<half, access::write> image [[texture(3)]],
                   constant uint &tag [[buffer(0)]], uint3 pos [[thread_position_in_grid]]) {
     image.write(half4(half(tag), half(pos.z+1), 0, 1), pos.xy, pos.z);
@@ -12,8 +17,7 @@ kernel void paint(texturecube<half, access::write> image [[texture(3)]],
 kernel void fetch(texturecube<half> image [[texture(3)]],
                   device half4 *out [[buffer(1)]], uint face [[thread_position_in_grid]]) {
     constexpr sampler s(filter::nearest);
-    const float3 axes[] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
-    out[face] = image.sample(s, axes[face], level(0.0f));
+    out[face] = image.sample(s, cubeAxis(face), level(0.0f));
 }
 )";
 
@@ -77,8 +81,9 @@ struct Pixel { _Float16 tag, face, blue, alpha; };
 
 int main(int argc, char **argv) {
     @autoreleasepool {
+        CubeLibrary input(argc,argv);
         if (argc != 2 || ![@[@"Intel", @"AMD"] containsObject:@(argv[1])]) {
-            fprintf(stderr, "usage: %s Intel|AMD\n", argv[0]);
+            fprintf(stderr, "usage: %s Intel|AMD [--metallib-url PATH | --metallib-data PATH]\n", argv[0]);
             return 2;
         }
         id<MTLDevice> gpu = nil;
@@ -86,10 +91,10 @@ int main(int argc, char **argv) {
             if ([d.name containsString:@(argv[1])]) gpu = d;
         if (!gpu) return 2;
         printf("gpu=%s\n", gpu.name.UTF8String);
-        NSError *error;
-        auto lib = [gpu newLibraryWithSource:@(shader) options:nil error:&error];
+        NSError *error = nil;
+        id<MTLLibrary> lib = input.load(gpu,shader,&error);
         if (!lib) {
-            fprintf(stderr, "%s\n", error.description.UTF8String);
+            fprintf(stderr, "%s\n", error.description.UTF8String ?: "empty or invalid library");
             return 2;
         }
         auto queue = [gpu newCommandQueue];

@@ -1,10 +1,14 @@
-#import <Metal/Metal.h>
+#include "cube_client.h"
 #include <cstdio>
 #include <cstring>
 
 static const char *source = R"(
 #include <metal_stdlib>
 using namespace metal;
+float3 cubeAxis(uint face) {
+    const float sign = (face & 1u) ? -1.0f : 1.0f;
+    return float3(face < 2u ? sign : 0.0f, face / 2u == 1u ? sign : 0.0f, face >= 4u ? sign : 0.0f);
+}
 half4 color(uint face, uint mip) {
     return half4(half(face + 1), half(mip + 1), half(face % 6 + 1), 1);
 }
@@ -28,8 +32,7 @@ kernel void flatWrite(texture2d_array<half, access::write> tex [[texture(0)]],
 kernel void viewSample(texturecube<half> tex [[texture(0)]],
                        device half4 *out [[buffer(0)]], uint face [[thread_position_in_grid]]) {
     constexpr sampler s(filter::nearest, mip_filter::nearest);
-    const float3 axes[] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
-    out[face] = tex.sample(s, axes[face], level(0.0f));
+    out[face] = tex.sample(s, cubeAxis(face), level(0.0f));
 }
 kernel void viewRead(texturecube<half, access::read> tex [[texture(0)]],
                      device half4 *out [[buffer(0)]], uint face [[thread_position_in_grid]]) {
@@ -38,9 +41,8 @@ kernel void viewRead(texturecube<half, access::read> tex [[texture(0)]],
 kernel void lookup(texturecube_array<half> tex [[texture(0)]],
                    device half4 *out [[buffer(0)]], uint i [[thread_position_in_grid]]) {
     constexpr sampler s(filter::nearest, mip_filter::nearest);
-    const float3 axes[] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
     uint face = i % 48;
-    out[i] = tex.sample(s, axes[face % 6], face / 6, level(float(i / 48)));
+    out[i] = tex.sample(s, cubeAxis(face % 6), face / 6, level(float(i / 48)));
 }
 )";
 
@@ -51,9 +53,10 @@ static void printPixel(Pixel p) {
 
 int main(int argc, char **argv) {
     @autoreleasepool {
+        CubeLibrary input(argc,argv);
         bool full = argc == 3 && !strcmp(argv[2], "--full");
         if ((!full && argc != 2) || ![@[@"Intel", @"AMD", @"Apple"] containsObject:@(argv[1])]) {
-            fprintf(stderr, "usage: %s Intel|AMD|Apple [--full]\n", argv[0]);
+            fprintf(stderr, "usage: %s Intel|AMD|Apple [--full] [--metallib-url PATH | --metallib-data PATH]\n", argv[0]);
             return 2;
         }
         id<MTLDevice> gpu = nil;
@@ -69,9 +72,9 @@ int main(int argc, char **argv) {
         }
         printf("gpu=%s\n", gpu.name.UTF8String);
         NSError *err = nil;
-        id<MTLLibrary> lib = [gpu newLibraryWithSource:@(source) options:nil error:&err];
+        id<MTLLibrary> lib = input.load(gpu,source,&err);
         if (!lib) {
-            fprintf(stderr, "%s\n", err.description.UTF8String);
+            fprintf(stderr, "%s\n", err.description.UTF8String ?: "empty or invalid library");
             return 2;
         }
         id<MTLCommandQueue> queue = [gpu newCommandQueue];

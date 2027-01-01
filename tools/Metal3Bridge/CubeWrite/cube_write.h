@@ -4,7 +4,7 @@
 #pragma once
 
 static uint64_t xeCubeDevice;
-static char xeCubeSlotsKey, xeCubeCurrentKey, xeCubeViewsKey, xeCubeFlatKey;
+static char xeCubeSlotsKey, xeCubeViewsKey, xeCubeFlatKey;
 static void (*xeEndEncoding)(id, SEL);
 static void (*xeSetPipeline)(id, SEL, id<MTLComputePipelineState>);
 static void (*xeSetTexture)(id, SEL, id<MTLTexture>, NSUInteger);
@@ -17,30 +17,63 @@ static unsigned xeCubeReflections, xeCubeWriters, xeCubeBinds, xeCubeViews;
 #define XE_CUBE_COUNT(k) ((void)0)
 #endif
 
-static void xeCubeReflect(id<MTLComputePipelineState> pipeline, MTLComputePipelineReflection *info) {
-    if (!info || pipeline.device.registryID != xeCubeDevice) return;
+// Inspected on the gated Intel image. The descriptor retains the actual
+// specialized function. Library reflection alone can be nil even for Metal 3.
+@protocol XeCubeEncoder
+- (const char *)getCommandEncoder;
+@end
+@protocol XeCubeState
+- (MTLComputePipelineDescriptor *)descriptor;
+@end
+@protocol XeCubeFunction
+- (id)reflectionWithOptions:(NSUInteger)options;
+@end
+
+static NSIndexSet *xeCubeSlots(id<MTLComputePipelineState> pipeline) {
+    if (!pipeline) return nil;
+    NSIndexSet *known = objc_getAssociatedObject(pipeline,&xeCubeSlotsKey);
+    if (known) return known;
+    if (object_getClass(pipeline)!=objc_lookUpClass("MTLIGComputePipelineState") ||
+        pipeline.device.registryID != xeCubeDevice || ![pipeline respondsToSelector:@selector(descriptor)])
+        return nil;
+    id<MTLFunction> fn = [(id<XeCubeState>)pipeline descriptor].computeFunction;
+    if (![fn respondsToSelector:@selector(reflectionWithOptions:)]) return nil;
+    id info = [(id<XeCubeFunction>)fn reflectionWithOptions:MTLPipelineOptionBindingInfo];
+    if (![info respondsToSelector:@selector(bindings)]) return nil;
     XE_CUBE_COUNT(xeCubeReflections);
-    NSMutableIndexSet *slots = nil;
-    for (id<MTLBinding> binding in info.bindings) {
+    NSMutableIndexSet *slots = [NSMutableIndexSet indexSet];
+    for (id<MTLBinding> binding in [info bindings]) {
         if (binding.type != MTLBindingTypeTexture || binding.access != MTLBindingAccessWriteOnly)
             continue;
         id<MTLTextureBinding> tex = (id)binding;
-        if (tex.textureType != MTLTextureTypeCube || !tex.used || tex.arrayLength != 1) continue;
-        if (!slots) slots = [NSMutableIndexSet indexSet];
-        [slots addIndex:tex.index];
+        if (tex.textureType==MTLTextureTypeCube && tex.used && tex.arrayLength==1)
+            [slots addIndex:tex.index];
     }
-    if (slots) {
-        XE_CUBE_COUNT(xeCubeWriters);
-        objc_setAssociatedObject(pipeline,&xeCubeSlotsKey,slots,OBJC_ASSOCIATION_COPY);
-    }
+    if (slots.count) XE_CUBE_COUNT(xeCubeWriters);
+    // Concurrent encoders may publish equivalent immutable sets. Cache empty
+    // reader masks too. No shader names, resource IDs or process-wide PSO table.
+    known = [slots copy];
+    objc_setAssociatedObject(pipeline,&xeCubeSlotsKey,known,OBJC_ASSOCIATION_RETAIN);
+    return known;
+}
+
+// The first qualifying view may be created AFTER setComputePipelineState:.
+// initialize (0x1e399) clears this field. setKernel (0x1e4f2) stores the
+// current PSO. Read it only during an active binding, never keep this pointer.
+static NSIndexSet *xeCubeCurrent(id encoder) {
+    const char *native = [(id<XeCubeEncoder>)encoder getCommandEncoder];
+    if (!native) return nil;
+    const void *state = nullptr;
+    memcpy(&state,native+0x38,sizeof(state));
+    return xeCubeSlots((__bridge id<MTLComputePipelineState>)state);
 }
 
 // An encoder can receive textures before its first PSO and keep them through
 // a switch to a reader. Track only relevant views, never cache a replacement
 // on the parent or modify the texture's resource ID.
-static BOOL xeCubeCandidate(id<MTLTexture> t) {
+static BOOL xeCubeShape(id<MTLTexture> t) {
     return t && t.textureType == MTLTextureTypeCube && t.parentRelativeSlice &&
-           t.device.registryID == xeCubeDevice && t.mipmapLevelCount == 1 &&
+           t.mipmapLevelCount == 1 &&
            t.pixelFormat == MTLPixelFormatRGBA16Float &&
            (t.usage & MTLTextureUsageShaderWrite) && t.storageMode == MTLStorageModePrivate;
 }
@@ -77,21 +110,16 @@ static void xeCubeApply(id encoder, id<MTLTexture> view, NSUInteger i, NSIndexSe
 
 static void xeCubePipeline(id encoder, SEL sel, id<MTLComputePipelineState> pipeline) {
     xeSetPipeline(encoder,sel,pipeline);
-    NSIndexSet *writes = objc_getAssociatedObject(pipeline,&xeCubeSlotsKey);
-    NSIndexSet *old = objc_getAssociatedObject(encoder,&xeCubeCurrentKey);
-    if (old == writes) return;
     NSDictionary *views = objc_getAssociatedObject(encoder,&xeCubeViewsKey);
-    for (NSNumber *key in views) {
-        NSUInteger i = key.unsignedIntegerValue;
-        if ([old containsIndex:i] != [writes containsIndex:i])
-            xeCubeApply(encoder,views[key],i,writes);
-    }
-    objc_setAssociatedObject(encoder,&xeCubeCurrentKey,writes,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!views.count) return;
+    NSIndexSet *writes = xeCubeSlots(pipeline);
+    for (NSNumber *key in views)
+        xeCubeApply(encoder,views[key],key.unsignedIntegerValue,writes);
 }
 
 static BOOL xeCubeTrack(id encoder, id<MTLTexture> t, NSUInteger i) {
     NSMutableDictionary *views = objc_getAssociatedObject(encoder,&xeCubeViewsKey);
-    if (!xeCubeCandidate(t)) {
+    if (!xeCubeShape(t) || t.device.registryID != xeCubeDevice) {
         if (views) [views removeObjectForKey:@(i)];
         return NO;
     }
@@ -105,26 +133,26 @@ static BOOL xeCubeTrack(id encoder, id<MTLTexture> t, NSUInteger i) {
 
 static void xeCubeTexture(id encoder, SEL sel, id<MTLTexture> texture, NSUInteger i) {
     if (xeCubeTrack(encoder,texture,i))
-        xeCubeApply(encoder,texture,i,objc_getAssociatedObject(encoder,&xeCubeCurrentKey));
+        xeCubeApply(encoder,texture,i,xeCubeCurrent(encoder));
     else
         xeSetTexture(encoder,sel,texture,i);
 }
 
 static void xeCubeTextures(id encoder, SEL sel, const id<MTLTexture> __unsafe_unretained *textures, NSRange range) {
-    // Batch bindings without Cube writers retain the native bulk path.
-    NSIndexSet *writes = objc_getAssociatedObject(encoder,&xeCubeCurrentKey);
-    if ([writes intersectsIndexesInRange:range]) {
-        for (NSUInteger j=0; j<range.length; ++j)
-            xeCubeTexture(encoder,@selector(setTexture:atIndex:),textures[j],range.location+j);
-        return;
-    }
+    // Preserve the native bulk bind. Override only eligible writer slots.
     xeSetTextures(encoder,sel,textures,range);
-    for (NSUInteger j=0; j<range.length; ++j) xeCubeTrack(encoder,textures[j],range.location+j);
+    for (NSUInteger j=0; j<range.length; ++j) {
+        NSUInteger i = range.location+j;
+        if (xeCubeTrack(encoder,textures[j],i)) {
+            NSIndexSet *writes = xeCubeCurrent(encoder);
+            if ([writes containsIndex:i]) xeCubeApply(encoder,textures[j],i,writes);
+        }
+    }
 }
 
 static void xeCubeEnd(id encoder, SEL sel) {
     xeEndEncoding(encoder,sel);
-    objc_setAssociatedObject(encoder,&xeCubeViewsKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(encoder,&xeCubeCurrentKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (objc_getAssociatedObject(encoder,&xeCubeViewsKey))
+        objc_setAssociatedObject(encoder,&xeCubeViewsKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 #undef XE_CUBE_COUNT
