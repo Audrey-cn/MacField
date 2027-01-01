@@ -12,5 +12,7 @@ NS_SWIFT_SENDABLE
 
 FOUNDATION_EXPORT XeFrame *XeLoad(NSURL *_Nullable url, XeFrame *_Nullable previous, unsigned preset);
 FOUNDATION_EXPORT CGImageRef _Nullable XeCompare(XeFrame *, float) CF_RETURNS_RETAINED;
+// Check two GPU readbacks against the immutable built-in frame. No file access.
+FOUNDATION_EXPORT BOOL XeCheckSplit(XeFrame *);
 FOUNDATION_EXPORT int XeChecks(NSString *mode);
 NS_ASSUME_NONNULL_END

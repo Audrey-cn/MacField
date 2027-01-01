@@ -146,7 +146,7 @@ struct FollowUpBar: View {
                 if center.tab != .diagnostics {
                     Button(lang.t("返回体检结果","Back to checkup")) { center.showResults() }
                 }
-                Button(lang.t("只读复查","Recheck")) {
+                Button(lang.t("再次体检","Run checkup again")) {
                     center.refresh(lang,open:true,remember:true)
                 }.buttonStyle(.borderedProminent).disabled(center.checking)
                 Button { center.finishGuidance() } label: { Image(systemName:"xmark") }

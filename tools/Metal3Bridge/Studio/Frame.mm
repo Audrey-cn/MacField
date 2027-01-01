@@ -48,6 +48,49 @@ CGImageRef readback(id<MTLTexture> t) {
     CGContextRelease(ctx);
     return img;
 }
+// A caller can keep an exported image alive after its frame is gone.
+// Give each image its own buffer, retained until its last reader releases it.
+CGImageRef publish(id<MTLBuffer> buffer, size_t w, size_t h) {
+    void *owner = (__bridge_retained void *)buffer;
+    auto provider = CGDataProviderCreateWithData(owner, buffer.contents, buffer.length,
+        [](void *p, const void *, size_t) { CFRelease(p); });
+    if (!provider) { CFRelease(owner); return nullptr; }
+    auto space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    auto image = space ? CGImageCreate(w,h,8,32,w*4,space,
+        kCGBitmapByteOrder32Little | static_cast<CGBitmapInfo>(kCGImageAlphaPremultipliedFirst),
+        provider,nullptr,true,kCGRenderingIntentDefault) : nullptr;
+    if (space) CGColorSpaceRelease(space);
+    CGDataProviderRelease(provider);
+    return image;
+}
+
+// The comparison shader selects one BGRA8 pixel without filtering or blending.
+// Copy its two rectangles directly to the final image, with one submission.
+CGImageRef copySplit(id<MTLCommandQueue> queue, id<MTLTexture> a, id<MTLTexture> b,
+                     size_t cut, bool &submitted, id<MTLBuffer> __weak *observed=nullptr) {
+    const size_t w=a.width, h=a.height;
+    auto buffer=[queue.device newBufferWithLength:w*h*4 options:MTLResourceStorageModeShared];
+    if (!buffer.contents) return nullptr;
+    auto cb=[queue commandBuffer];
+    auto blit=[cb blitCommandEncoder];
+    if (!blit) return nullptr;
+    auto copy=[&](id<MTLTexture> src,size_t x,size_t n) {
+        if (n) [blit copyFromTexture:src sourceSlice:0 sourceLevel:0
+            sourceOrigin:MTLOriginMake(x,0,0) sourceSize:MTLSizeMake(n,h,1)
+            toBuffer:buffer destinationOffset:x*4 destinationBytesPerRow:w*4 destinationBytesPerImage:0];
+    };
+    copy(a,0,cut);
+    copy(b,cut,w-cut);
+    [blit endEncoding];
+    submitted=true;
+    [cb commit];
+    [cb waitUntilCompleted];
+    if (cb.status!=MTLCommandBufferStatusCompleted || cb.error) return nullptr;
+    if (observed) *observed=buffer;
+    // Match the bitmap context's interpolation when SwiftUI scales the preview.
+    return publish(buffer,w,h);
+}
+
 // ImageIO can synthesize a transparent image from a truncated PNG.
 bool completePNG(NSData *data) {
     const auto *p=static_cast<const Bytef *>(data.bytes);
@@ -142,6 +185,7 @@ static bool canKeep(id<MTLTexture> t) {
 @public
     id<MTLTexture> source,processed;
     id<MTLLibrary> lib;
+    id<MTLCommandQueue> copyQueue;
     id<MTLTexture> spare;
     dispatch_source_t pressure;
     unsigned generation, hits;
@@ -210,7 +254,14 @@ XeFrame *XeLoad(NSURL *url,XeFrame *previous,unsigned preset) {
             return f;
         }
         [f observe];
-        f->_before=readback(f->source);
+        // An effect change never writes the original. Keep its immutable image.
+        f->_before=previous && previous->source==f->source && previous.before ?
+            CGImageRetain(previous.before) : readback(f->source);
+#ifdef __x86_64__
+        if (f->source.width*f->source.height>=1920*1080 &&
+            xepci::lookup(d.registryID).matches())
+            f->copyQueue=previous && previous->copyQueue ? previous->copyQueue : [d newCommandQueue];
+#endif
         f->_after=XeCompare(f,0);
         if(f->_before && f->_after)f->_message=@"";
         f->_elapsedMS=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
@@ -221,6 +272,16 @@ CGImageRef XeCompare(XeFrame *f,float split) {
     if(!f->source||!f->processed||!std::isfinite(split)||split<0||split>1)return nullptr;
     @try {
         auto d=f->lib.device;
+        if (f->copyQueue) {
+            const size_t cut=size_t(double(split)*f->source.width);
+            if (!cut && f.after) return CGImageRetain(f.after);
+            if (cut==f->source.width && f.before) return CGImageRetain(f.before);
+            bool submitted=false;
+            auto image=copySplit(f->copyQueue,f->source,f->processed,cut,submitted);
+            // Allocation or encoder failure can use the ordinary path. Never
+            // resubmit a failed GPU command.
+            if (submitted) return image;
+        }
         id<MTLTexture> result;
         unsigned lease;
         @synchronized(f) {
@@ -244,6 +305,48 @@ CGImageRef XeCompare(XeFrame *f,float split) {
     } @catch(NSException *) {}
     return nullptr;
 }
+BOOL XeCheckSplit(XeFrame *f) {
+    if (!f || !f.before || !f.after || !f->source || !f->processed) return NO;
+    @try {
+        auto queue=[f->source.device newCommandQueue];
+        const size_t w=f->source.width, h=f->source.height;
+        if (!queue || w!=1280 || h!=800) return NO;
+        auto data=[&](CGImageRef image) -> NSData * {
+            if (!image || CGImageGetWidth(image)!=w || CGImageGetHeight(image)!=h ||
+                CGImageGetBytesPerRow(image)!=w*4) return nil;
+            NSData *d=CFBridgingRelease(CGDataProviderCopyData(CGImageGetDataProvider(image)));
+            return d.length==w*h*4 ? d : nil;
+        };
+        NSData *left=data(f.before), *right=data(f.after);
+        if (!left || !right) return NO;
+        auto matches=[&](CGImageRef image,size_t cut) {
+            NSData *pixels=data(image);
+            if (!pixels) return false;
+            const auto *p=static_cast<const uint8_t *>(pixels.bytes);
+            const auto *a=static_cast<const uint8_t *>(left.bytes);
+            const auto *b=static_cast<const uint8_t *>(right.bytes);
+            for (size_t y=0; y<h; ++y) {
+                const size_t off=y*w*4, mid=off+cut*4;
+                if (memcmp(p+off,a+off,cut*4) || memcmp(p+mid,b+mid,(w-cut)*4)) return false;
+            }
+            return true;
+        };
+        __weak id<MTLBuffer> owner=nil;
+        @autoreleasepool {
+            bool sent=false;
+            auto first=copySplit(queue,f->source,f->processed,317,sent,&owner);
+            if (!first) return NO;
+            auto second=copySplit(queue,f->source,f->processed,963,sent);
+            const bool ok=owner && matches(second,963) && matches(first,317) &&
+                          CGImageGetShouldInterpolate(second)==CGImageGetShouldInterpolate(f.before);
+            CGImageRelease(second);
+            CGImageRelease(first);
+            if (!ok) return NO;
+        }
+        return owner==nil;
+    } @catch(NSException*) { return NO; }
+}
+
 // Exercise the production renderer. Only the two lifecycle notifications
 // are injected. No system-wide memory pressure or actual sleep is requested.
 static int checkCache() {

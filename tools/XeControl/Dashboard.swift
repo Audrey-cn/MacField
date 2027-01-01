@@ -353,15 +353,37 @@ func copyToClipboard(_ text: String) {
 
 #if XE_CONTROL
 enum StudioResult: Equatable, Sendable {
-    case verified, unavailable, captureError, renderingError, pixelError
+    case verified, unavailable, captureError, renderingError, pixelError, readbackError, pressure, unstableReports
+    static func guarded(_ findings: [Finding]) -> Self {
+        guard !findings.contains(where: { ($0.topic == .memory || $0.topic == .heat) && $0.state == .issue })
+            else { return .pressure }
+        let folder = URL(fileURLWithPath:"/Library/Logs/DiagnosticReports")
+        var result = StudioResult.unavailable
+        guard GPUHistory.scan(folder,between:{ result = autoreleasepool { run() } }) != nil else {
+            return .unstableReports
+        }
+        return result
+    }
+    var verdict: Verdict {
+        switch self {
+        case .verified: .good
+        case .unavailable,.captureError,.pressure,.unstableReports: .unknown
+        case .pixelError,.readbackError,.renderingError: .attention
+        }
+    }
     static func run() -> Self {
-        guard StudioReadiness.inspect(Bundle.main.bundleURL) == .ready else { return .unavailable }
+        switch StudioReadiness.inspect(Bundle.main.bundleURL) {
+        case .ready: break
+        case .capture: return .captureError
+        default: return .unavailable
+        }
         let frame = XeLoad(nil,nil,1)
         guard frame.message.isEmpty, let a = frame.before, let b = frame.after,
               let c = XeCompare(frame,0.5) else {
             return frame.message.contains("Metal 捕获") ? .captureError : .renderingError
         }
-        return check(a,b,c) ? .verified : .pixelError
+        guard check(a,b,c) else { return .pixelError }
+        return XeCheckSplit(frame) ? .verified : .readbackError
     }
     static func check(_ a:CGImage,_ b:CGImage,_ c:CGImage) -> Bool {
         guard [a,b,c].allSatisfy({ $0.width == a.width && $0.height == a.height &&
@@ -385,7 +407,11 @@ enum StudioResult: Equatable, Sendable {
     }
     func message(_ l:Lang) -> String {
         switch self {
-        case .verified: l.t("本次内置场景已绘制，黑白处理改变了画面，左右对比图逐像素一致。","Scene drawn. Mono changed the image and the split view matched pixel for pixel.")
+        case .verified: l.t("内置场景绘制和黑白处理通过。三处分割逐像素一致，旧图完好，读回缓冲已释放。","Scene and mono filter passed. Three splits matched pixel for pixel. The earlier image stayed intact and its buffer was released.")
+        case .pressure: l.t("系统负载过高，已跳过绘制。","System under pressure. Drawing skipped.")
+        case .unstableReports: l.t("无法确认测试期间的 GPU 重启记录，请先检查系统报告。",
+            "GPU reset records could not be verified. Check system reports first.")
+        case .readbackError: l.t("连续读回未通过。请保存体检报告并核对显卡驱动。","Repeated readback failed. Save the checkup report and review the graphics driver.")
         case .unavailable: l.t("环境已变化，先重新检测设备和图像库。","The environment changed. Rescan the device and library.")
         case .captureError: l.t("编译器拒绝请求，请核对 Metal 捕获设置。","The compiler rejected the request. Check Metal capture settings.")
         case .renderingError: l.t("未能完成绘制或处理。请核对系统和驱动版本。","Drawing or processing failed. Check the OS and graphics driver.")

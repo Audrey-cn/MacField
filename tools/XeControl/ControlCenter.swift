@@ -199,20 +199,26 @@ struct CheckMark: Codable, Identifiable {
         store.removeObject(forKey: Self.key)
     }
 
-    func refresh(_ lang: Lang, open: Bool = false, remember: Bool = false) {
+    func refresh(_ lang: Lang, open: Bool = false, remember: Bool = false, translated: Checkup? = nil) {
         if open { panel = nil; tab = .overview }
         pendingSave = pendingSave || remember
         requestedLanguage = lang
         guard !checking else { return }
         checking = true
+        let manual = pendingSave
+        let previous = manual ? translated : report
+        let testGraphics = manual && translated == nil
         Task {
             let (pair, gpu, topology) = await Task.detached(priority: .utility) {
                 let history = GPUHistory.read()
-                return (Checkup.capture(lang,resets:history), history, XeHost.current.isIntel ? Scheduling.capture() : nil)
+                let pair = Checkup.capture(lang,resets:history,testGraphics:testGraphics,previous:previous)
+                return (pair, history, XeHost.current.isIntel ? Scheduling.capture() : nil)
             }.value
-            if let next = requestedLanguage, next != lang {
+            if let next = requestedLanguage, next != lang || (pendingSave && !manual) {
                 checking = false
-                refresh(next)
+                // A language change must not submit a second test. A click that
+                // arrived during an automatic refresh still needs its first one.
+                refresh(next, translated: manual ? pair.1 : nil)
                 return
             }
             snapshot = pair.0
@@ -263,9 +269,12 @@ struct XeControl: App {
             exit(0)
         }
         if CommandLine.arguments.dropFirst().elementsEqual(["--studio-verify"]) {
-            let result = StudioResult.run()
-            print("studio_verify=\(result)")
-            exit(result == .verified ? 0 : 1)
+            let report = Checkup.capture(.en,testGraphics:true).1
+            guard let row = report.results.first(where: { $0.topic == .metal }) else { exit(1) }
+            let verified = report.graphicsCheck?.result == .verified && row.state == .good
+            print("studio_verify=\(verified ? "verified" : "unverified")")
+            print(row.detail)
+            exit(verified ? 0 : 1)
         }
         StudioCommand.runIfRequested()
     }

@@ -11,6 +11,8 @@
 
 ## 先试你日常会做的事
 
+从最新 main 源码构建的版本已把图形读回放进「本机概览 → 一键体检」。展开全部检查，查看 Metal 图形与读回结果。体检只用内置场景，验证滤镜、三处分割、前一张图和缓冲释放。自动刷新不会重新绘制。已发布的 Beta 1 下载包保持原样。
+
 打开「本机概览」看设备识别是否准确。接了外屏，可以对照「图形与显示」里的型号、桌面尺寸、HiDPI 和刷新率。用过「多端互联」，欢迎记录两端芯片、哪台发送、图像和声音是否正常。一次观察就有用，无需改 EFI、重启或给应用额外权限。
 
 - **版本**　目标系统为 macOS 14 及以上。Beta 与日用版使用不同的偏好和预览恢复记录。请单独放置，避免覆盖原 App 或同时运行两份。
@@ -27,6 +29,8 @@
 4. If macOS cannot verify the developer, proceed only if you understand the risk and trust the source. In System Settings → Privacy & Security, choose Open Anyway for XeControl and confirm. Keep system protections enabled. Stop if the checksum differs or macOS reports damage or malware. [Apple guidance](https://support.apple.com/en-us/102445)
 
 ## Try one task you already do
+
+Build from current main to use the graphics readback check in Overview → Run checkup. Expand the results to see the Metal entry. It uses a built-in scene to verify a filter, three split positions, the earlier image and buffer release. Background refreshes do not render the scene. The existing Beta 1 download is unchanged.
 
 Check the hardware detected in Overview. For an external display, compare its model, desktop size, HiDPI and refresh rate. If you already use Device Hub, note the sender, both chips and whether picture and sound worked. One observation helps. No EFI changes, restarts or additional permissions are needed for a hardware report.
 

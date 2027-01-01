@@ -460,8 +460,8 @@ struct OverviewTab:View {
         .buttonStyle(XePrimary()).disabled(center.checking)
         .accessibilityLabel(completedCheck == nil ? t("一键体检","Run checkup") : t("再次体检","Check again"))
         .accessibilityValue(center.checking ? t("检查中","Checking") : completedCheck != nil ? t("已完成","Complete") : "")
-        .accessibilityHint(t("只读检查系统、设备和日志，保存本次结果。","Checks system, devices and logs without changing settings, then saves the result."))
-        .help(t("只读检查系统、设备和日志  ⌘D","Read-only checks of system, devices and logs  ⌘D"))
+        .accessibilityHint(t("检查系统和设备，用内置场景验证图形读回并保存结果。","Checks the system and devices, verifies graphics readback with a built-in scene and saves the result."))
+        .help(t("检查系统、设备、日志和图形读回  ⌘D","Check system, devices, logs and graphics readback  ⌘D"))
         .onChange(of:center.timeline.first?.date) { _, date in
             completedCheck = date
         }

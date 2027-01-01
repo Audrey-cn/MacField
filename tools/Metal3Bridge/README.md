@@ -21,6 +21,16 @@ The tests below target the Intel GPU. [Dual-GPU enumeration](../../machines/z690
 
 [故障记录分析 / Reading existing GPU reports](../../docs/TROUBLESHOOTING-PLAYBOOK.md#gpu-reports) · [按设备确认限制 / Hardware limits](../../docs/CASES.md#z690-hold)
 
+### Studio 整图读回 / Full-frame readback
+
+[Studio](Studio/Frame.mm) 在 UHD 770 8086:A780 rev 04 上对至少 1920 × 1080 个像素的图像直接拷贝左右矩形。两块共用一次提交，每张图单独持有自己的缓冲。3840 × 2160 下新旧旧新四组各生成 264 张，全部像素一致。剔除整图端点后每侧 524 次，生成中位数从 19.695 降至 7.936 毫秒。SwiftUI 拖动只移动遮罩。实际窗口各拖动 30 次，截图和导出相同。该计时不含上屏和 PNG 编码。
+
+On this UHD 770 the two halves of a large comparison image are copied into a single buffer owned by the published image. At 4K, 524 interior splits per version took a median of 19.695 ms before and 7.936 ms after. Window snapshots and exports matched across 30 automated drags per version. The timing excludes display and PNG encoding. Dragging uses existing previews.
+
+使用源码构建的 [XeControl 一键体检](../XeControl/BETA.md)即可复核内置场景。自动化验收可在同一应用包运行 `XeControl.app/Contents/MacOS/XeControl --studio-verify`。保留已有保护，遇到重置、黑屏或卡死立即停止。
+
+Use Run checkup in a source build of XeControl for the built-in scene. The packaged executable also accepts `--studio-verify`. Keep existing holds in place and stop on a reset, blank screen or freeze.
+
 ## 离线核对 · Check the numbers offline
 
 在仓库根目录运行。只需 Python 3.9+，不读取你的 EFI、模型或 GPU。

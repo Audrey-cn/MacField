@@ -420,6 +420,9 @@ struct Checkup: Sendable {
     var gpuHistory: GPUHistory? = nil
 
     var macField: MacFieldEvidence? = nil
+    #if XE_CONTROL
+    var graphicsCheck: (gpu: String, date: Date, result: StudioResult)?
+    #endif
 
     // Same machine-readable envelope for GUI and CLI. The CLI deliberately
     // exports no device names, narrative, paths, free text, or attachments.
@@ -439,7 +442,8 @@ struct Checkup: Sendable {
         return fields
     }
 
-    static func capture(_ language: Lang, resets: GPUHistory? = GPUHistory.read()) -> (SiliconSnapshot, Self) {
+    static func capture(_ language: Lang, resets: GPUHistory? = GPUHistory.read(),
+                        testGraphics: Bool = false, previous: Self? = nil) -> (SiliconSnapshot, Self) {
         let intel = XeHost.current.isIntel
         let registry = intel ? runTool("/usr/bin/kmutil", ["showloaded","--list-only"], requireSuccess: true) : ""
         let boot = intel ? sys("kern.bootargs") : ""
@@ -451,6 +455,21 @@ struct Checkup: Sendable {
                                    clients: clients)
         let t = language.t
         var rows = basic.results
+        #if XE_CONTROL
+        // Only manual checks submit work. A passive refresh may redisplay the
+        // last observation on the same GPU, with its original time and language-localized text.
+        var graphics = previous?.graphicsCheck
+        if graphics?.gpu != hardware.gpu { graphics = nil }
+        if let i = rows.firstIndex(where: { $0.topic == .metal }), rows[i].state == .good {
+            if testGraphics { graphics = (hardware.gpu, basic.date, StudioResult.guarded(rows)) }
+            if let check = graphics {
+                let title = rows[i].title + t(" 图形与读回", " graphics and readback")
+                let time = check.date.formatted(date:.abbreviated,time:.shortened)
+                let prefix = testGraphics ? "" : t("上次体检 ", "Last check ") + time + " · "
+                rows[i] = Finding(.metal,check.result.verdict,title,prefix + check.result.message(language))
+            }
+        }
+        #endif
         let audio = intel ? MacFieldAudio.snapshot() : [:]
         let native = intel ? nil : PeripheralSnapshot.capture()
         let alive: Bool? = switch audio["defaultOutput"] {
@@ -481,6 +500,9 @@ struct Checkup: Sendable {
                      " · Pause video tests and verify the video components and driver versions."))))
         }
         var report = Self(date:basic.date,results:rows,language:language,gpuHistory:basic.gpuHistory)
+        #if XE_CONTROL
+        report.graphicsCheck = graphics
+        #endif
         if intel {
             let pci = MacFieldHardware.capture()
             var evidence = MacFieldEvidence(cpu:pci["cpu"] as? String, gpus:pci["gpus"] as? [String] ?? [],
