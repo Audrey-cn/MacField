@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Summarize saved UHD 770 GPU restart reports without exporting raw fields."""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import re
+
+UNKNOWN = "insufficient"
+WAIT = 0x0e009002
+
+
+def register(text, name):
+    values = re.findall(rf"\bGFXREG_{name}\s*:\s*(0x[0-9a-f]{{1,8}})\b", text, re.I)
+    return int(values[0], 16) if len(values) == 1 else None
+
+
+def ring(text, engine):
+    lines = re.findall(rf"^{engine} Ring is:([^\n]*)", text, re.M)
+    if len(lines) == 1:
+        stopped = "Appears hung" in lines[0]
+        idle = bool(re.search(r"\bidle\b", lines[0]))
+        if stopped != idle:
+            return "stopped" if stopped else "idle"
+    return UNKNOWN
+
+
+def copy_details(text, state):
+    prefix = "RING_BUFFER_BCS_RING_"
+    head, tail, control = (register(text, prefix + name) for name in ("HEAD", "TAIL", "CTL"))
+    header = register(text, "BLTDEBUG_BCS_IPEHR")
+    if None in (head, tail, control, header):
+        return UNKNOWN, UNKNOWN
+    head &= 0x1ffffc
+    tail &= 0x1ffff8
+    if max(head, tail) >= (control & 0x1ff000) + 4096:
+        return UNKNOWN, UNKNOWN
+    position = "equal" if head == tail else "different"
+    if header == 0:
+        return "zero", position
+    if (state, position, header) == ("stopped", "different", WAIT):
+        return "semaphore-wait", position
+    if (state, position, header) == ("idle", "equal", 0x03800000):
+        return "report-head", position
+    return UNKNOWN, position
+
+
+def stamp_table(text):
+    rows = re.findall(r"^ *(\d{1,2}):[ \t]+(0x[0-9a-f]{1,8})[ \t]+(0x[0-9a-f]{1,8})\b",
+                      text, re.M | re.I)
+    if [int(n) for n, _, _ in rows] == list(range(64)):
+        return [(int(sent, 16), int(returned, 16)) for _, sent, returned in rows]
+    return []
+
+
+def render_window(text):
+    # A printed label alone cannot establish who owns a shared dump.
+    parts = re.findall(r"^Dumping RCS ring buffer contents:(.*?)^AubList -d ([^\n]*)",
+                       text, re.M | re.S)
+    if len(parts) != 1 or text.count("Dumping ") != 1:
+        return []
+    body, aub = parts[0]
+    bounds = re.findall(r"(Start|End) Offset\s*:\s*(0x[0-9a-f]{1,8})\b", body)
+    if [label for label, _ in bounds] != ["Start", "End"]:
+        return []
+    start, end = (int(value, 16) for _, value in bounds)
+    rows = re.findall(r"^0x([0-9a-f]{8}) : 0x([0-9a-f]{8})\b", body, re.M)
+    if not 0 <= start < end <= 32768 or end - start != 4 * len(rows):
+        return []
+    if any(int(offset, 16) != start + 4 * i for i, (offset, _) in enumerate(rows)):
+        return []
+    words = [int(value, 16) for _, value in rows]
+    tokens = aub.split()
+    if not all(re.fullmatch(r"0x[0-9a-f]{1,8}", token) for token in tokens):
+        return []
+    return words if words == [int(token, 16) for token in tokens] else []
+
+
+def render_wait(text, stamps):
+    """Recognize the bracketed render wait, not an arbitrary matching payload."""
+    words = render_window(text)
+    if not stamps or words.count(WAIT) != 1:
+        return UNKNOWN
+    index = words.index(WAIT)
+    marker = words[index - 6:index + 5]
+    if index < 6 or len(marker) != 11:
+        return UNKNOWN
+    goal, slot = marker[4:6]
+    if not 24 <= slot <= 31:
+        return UNKNOWN
+    # Both completion packets must anchor the same scratch and stamp pages.
+    completions = []
+    for i in range(len(words) - 12):
+        packet = words[i:i + 13]
+        scratch, value = packet[2], packet[10]
+        if scratch and not scratch % 4096 and packet == [
+                0x7a000204, 0x50107021, scratch, 0, 0, 0,
+                0x7a000004, 0x104598, scratch + 4096 + 64, 0, value, 0, 0x03800000]:
+            completions.append((i, scratch, value))
+    if len(completions) != 2:
+        return UNKNOWN
+    (before, base, _), (after, other, last) = completions
+    if before + 13 > index - 6 or index + 5 > after or base != other or last != stamps[1][1]:
+        return UNKNOWN
+    page = base + 4096
+    if marker != [0x7a000004, 0x4000, page + 4096 + 64, 0, goal, slot,
+                  WAIT, goal, page + slot * 64, 0, 0x03800000]:
+        return UNKNOWN
+    sent, returned = stamps[slot]
+    if 0 < goal == returned < sent:
+        return "goal-returned-later-submission-outstanding"
+    return UNKNOWN
+
+
+def summarize(text):
+    header = text[:1400]
+    if not re.search(r"\b25G342\b", header) or not re.search(r"\bIntel UHD Graphics 770\b", header):
+        return {"scope": UNKNOWN}
+    render, copy = ring(text, "RCS"), ring(text, "BCS")
+    copy_header, position = copy_details(text, copy)
+    stamps = stamp_table(text)
+    return {
+        "scope": "uhd770-25G342",
+        "render": render,
+        "copy": copy,
+        "renderHeader": "csr-base" if register(text, "RENDERDEBUG_IPEHR") == 0x61040001 else UNKNOWN,
+        "copyHeader": copy_header,
+        "copyHeadTail": position,
+        "renderWait": render_wait(text, stamps),
+        "stampTable": ("different" if any(a != b for a, b in stamps[:60]) else "equal")
+        if stamps else UNKNOWN,
+    }
+
+
+class ReportParser(argparse.ArgumentParser):
+    def error(self, message):
+        # argparse normally echoes unknown arguments, which can contain paths.
+        self.exit(2, "Expected [--json] REPORT [REPORT ...].\n")
+
+
+def main():
+    parser = ReportParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("reports", nargs="+", type=Path, metavar="REPORT")
+    args = parser.parse_args()
+    groups = Counter()
+    for path in args.reports:
+        try:
+            if path.suffix != ".gpuRestart" or not path.is_file():
+                raise ValueError()
+            text = path.read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            parser.exit(2, "Expected readable local .gpuRestart files.\n")
+        groups[tuple(summarize(text).items())] += 1
+    rows = [dict(fields, reports=count) for fields, count in groups.items()]
+    if args.json:
+        print(json.dumps({"groups": rows}))
+    else:
+        for row in rows:
+            print(" ".join(f"{key}={value}" for key, value in row.items()))
+        print("Counts are input reports, not independent failures.")
+
+
+if __name__ == "__main__":
+    main()

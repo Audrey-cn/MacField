@@ -18,6 +18,20 @@ python3 -B scripts/macfield.py --before before.zip --report fault.zip --recheck 
 
 记录冷启或唤醒、最近改动、最后可见画面及停留时间。固件也无画面时先查供电、线缆和输入源。缺 OpenCore 菜单时核对启动盘，缺系统卷时从救援盘只读检查 APFS。卡在进度条时保留启动日志。阶段不明先暂停写入和反复重启。
 
+<a id="gpu-reports"></a>
+
+## 已有 GPU 重置报告 / Existing GPU reports
+
+用 [macfield_gpu.py](../scripts/macfield_gpu.py) 只读分析现有的 UHD 770、25G342 报告。按观察结果分组，输出不含原始寄存器值或文件名。一次停顿可产生多份报告，重复输入同一文件会重复计数。不要为了收集样本触发故障。
+
+```sh
+python3 -B scripts/macfield_gpu.py --json ./reports/*.gpuRestart
+```
+
+`render` 和 `copy` 分别对应渲染、复制引擎。`stopped` 表示报告标记挂起，`idle` 表示采样时空闲，`insufficient` 表示证据不足。已有一次事故的 16 份报告中，1 份标记渲染挂起，15 份渲染空闲，复制引擎均空闲。这批记录无法定位复制等待的生产者。
+
+This offline parser groups local UHD 770 reports on 25G342. Counts refer to input files, including duplicates. A stopped flag reflects the report wording. An idle sample does not establish continued health. An insufficient field needs more evidence. Share only a reviewed summary. Keep original reports local and never reproduce a hang for this check.
+
 ## 匿名报告
 
 本地读取 XeControl 诊断 ZIP 或 Report.json。分享前只摘录必要字段，遮住序列号、UUID、账号、路径和网络地址。Agent 先读 `scope`、`os`、`missing` 和 `routes`。`findings` 是线索，空列表不能证明正常。列出已证事实、缺口、可逆动作、停止条件和恢复步骤。
