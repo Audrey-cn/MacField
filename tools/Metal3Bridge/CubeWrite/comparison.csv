@@ -1,0 +1,9 @@
+test,reference,intervals,draw_us,abs_rgb_sum,pixels_over_8,shadow_r,shadow_g,shadow_b
+stockRX,stockRX,180,487594,0,0,66.21,74.91,86.49
+fresh,stockRX,180,3179246,34344478,688332,19.11,18.13,18.12
+fixed1,stockRX,180,3185752,1890837,277,65.79,74.13,85.44
+fixed2,stockRX,180,3185845,1894528,257,65.79,74.13,85.44
+disabled,stockRX,180,3186993,34342773,688298,19.11,18.13,18.12
+stockMobile,stockMobile,180,2895543,0,0,66.62,75.25,87.31
+mobileOn,stockMobile,180,2741327,78223,208,66.62,75.25,87.31
+rxOn,stockRX,180,512635,78369,124,66.21,74.91,86.49

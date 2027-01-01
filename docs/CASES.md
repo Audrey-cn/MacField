@@ -32,7 +32,7 @@
 | Forward+ 默认 | 17.72 ms | 2.57 ms | 7.36 |
 | Forward+ 关闭天空反射纹理数组 | 17.56 ms | 3.00 ms | 0.40 |
 
-**只在测试项目副本里验证。** 在 `[rendering]` 下将 [`reflections/sky_reflections/texture_array_reflections`](https://docs.godotengine.org/en/4.3/classes/class_projectsettings.html#class-projectsettings-property-rendering-reflections-sky-reflections-texture-array-reflections) 设为 `false` 后重开，背光面恢复。撤掉覆盖再开，差异回到 7.36。此设置会改变反射质量，两卡都受影响。Mobile 保留数组也能正常出图。问题收窄到这台机器的 Forward+ 天空反射数组路径，尚未分清是[生成](https://github.com/godotengine/godot/blob/4.3-stable/servers/rendering/renderer_rd/environment/sky.cpp#L439-L505)还是[采样](https://github.com/godotengine/godot/blob/4.3-stable/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered.glsl#L1352-L1365)出错。
+**不降低反射质量的修复。** [Cube 写入兼容层](../tools/Metal3Bridge/CubeWrite/)保留原项目的 8 层反射数组。核显在计算写入时把非零起始面的 Cube 视图写回了第 0 组。仅对写入槽保留正确的六面范围后，重开两次与独显的平均色差分别为 0.405 和 0.406，停用后回到 7.361。仅在对应进程显式加载。上表关闭数组的做法会改变反射质量，保留作历史对照。
 
 [逐轮数据](../tools/Metal3Bridge/evidence/truck-town.csv)按实际渲染卡配对，末两行复用之前的独显参照。白天选 MiniVan，关闭垂直同步，固定模拟步长 1/60 秒。预热 60 帧后加速 140 帧、制动 40 帧，每 60 帧换视角。用 `frame_post_draw` 间的墙钟时间计量引擎绘制，实际显示帧率未测。计时结束后按俯视、车外、车内顺序每隔 6 帧读回一张图。每对共 1,555,200 像素，`pixels_over_8` 统计任一 RGB 通道绝对差大于 8 的像素。结果限此 Vulkan 演示，原生 Metal、切到其他应用再切回和商业游戏仍需[独立实测](https://github.com/Audrey-cn/MacField/issues/new?template=game-compatibility.yml)。
 
