@@ -1,8 +1,10 @@
-// Explicit per-process Metal compatibility layer. Never install into a GPU bundle.
+// Standalone builds are per-process. A host bridge can link the system object
+// instead, invoking xeInstallCubeSourceHooks only after its own process gates.
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #import <objc/runtime.h>
 #include <sys/sysctl.h>
+#include <dlfcn.h>
 #include "../CompilerBridge/xe_pci.hpp"
 #include "cube_write.h"
 
@@ -55,21 +57,29 @@ static void simpleAsync(id<MTLDevice> self, SEL sel, id<MTLFunction> fn, MTLNewC
         }];
 }
 
-__attribute__((constructor)) static void installCubeBridge() {
-    @autoreleasepool {
-        char os[32]={}; size_t size=sizeof(os);
-        const char *disabled = getenv("XE_CUBE_WRITE_DISABLE");
-        if ((disabled && !strcmp(disabled,"1")) || sysctlbyname("kern.osversion",os,&size,NULL,0) ||
-            strcmp(os,"25G342")) return;
-        Class dev = Nil;
-        for (id<MTLDevice> device in MTLCopyAllDevices()) {
-            if (!xepci::lookup(device.registryID).matches()) continue;
-            if (dev) return;
-            dev = object_getClass(device);
-            xeCubeDevice = device.registryID;
-        }
-        Class enc = objc_lookUpClass("MTLIGAccelComputeCommandEncoder");
-        if (!dev || dev != objc_lookUpClass("MTLIGAccelDevice") || !enc) return;
+static bool enabled() {
+    char os[32]={}; size_t size=sizeof(os);
+    const char *disabled = getenv("XE_CUBE_WRITE_DISABLE");
+    return (!disabled || strcmp(disabled,"1")) &&
+           !sysctlbyname("kern.osversion",os,&size,nullptr,0) && !strcmp(os,"25G342");
+}
+
+static void installForDevice(id<MTLDevice> device) {
+    Class dev = object_getClass(device);
+    Class enc = objc_lookUpClass("MTLIGAccelComputeCommandEncoder");
+    if (!dev || dev != objc_lookUpClass("MTLIGAccelDevice") || !enc) return;
+    // The explicit library and the host must never wrap each other's IMPs.
+    @synchronized (dev) {
+        const void *key = (const void *)sel_registerName("macfieldCubeWriteInstalled");
+        if (objc_getAssociatedObject(dev,key)) return;
+#ifdef XE_CUBE_SYSTEM
+        // Also respect the standalone release that predates the shared marker.
+        Dl_info owner{};
+        IMP set = class_getMethodImplementation(enc,@selector(setTexture:atIndex:));
+        if (set && dladdr((const void *)set,&owner) && owner.dli_fname &&
+            [@(owner.dli_fname).lastPathComponent isEqualToString:@"MacFieldCube.dylib"]) return;
+#endif
+        xeCubeDevice = device.registryID;
         struct Entry { Class cls; SEL sel; IMP replacement; IMP *previous; };
         const Entry entries[] = {
             {dev,@selector(newComputePipelineStateWithDescriptor:options:reflection:error:),(IMP)build,(IMP*)&descriptorBuild},
@@ -92,8 +102,67 @@ __attribute__((constructor)) static void installCubeBridge() {
             Method method = class_getInstanceMethod(e.cls,e.sel);
             class_replaceMethod(e.cls,e.sel,e.replacement,method_getTypeEncoding(method));
         }
+        objc_setAssociatedObject(dev,key,@YES,OBJC_ASSOCIATION_RETAIN);
     }
 }
+
+#ifdef XE_CUBE_SYSTEM
+// The driver loads during device enumeration. Do not enumerate here. Observe
+// runtime MSL on this Intel subclass only. Source is just an activation hint:
+// actual replacement still requires a reflected write slot and a matching view.
+typedef id (*Compile)(id,SEL,NSString *,MTLCompileOptions *,NSError **) NS_RETURNS_RETAINED;
+using CompileAsync = void (*)(id,SEL,NSString *,MTLCompileOptions *,MTLNewLibraryCompletionHandler);
+static Compile originalCompile;
+static CompileAsync originalCompileAsync;
+
+static void observeSource(id<MTLDevice> device, NSString *source) {
+    if (![source containsString:@"texturecube"] || ![source containsString:@"write"]) return;
+    if (!xepci::lookup(device.registryID).matches()) return;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ installForDevice(device); });
+}
+
+static id compile(id self, SEL sel, NSString *source, MTLCompileOptions *options,
+                  NSError **error) NS_RETURNS_RETAINED {
+    observeSource(self,source);
+    return originalCompile(self,sel,source,options,error);
+}
+
+static void compileAsync(id self, SEL sel, NSString *source, MTLCompileOptions *options,
+                         MTLNewLibraryCompletionHandler done) {
+    observeSource(self,source);
+    originalCompileAsync(self,sel,source,options,done);
+}
+
+extern "C" void xeInstallCubeSourceHooks(Class dev) {
+    if (!dev || dev != objc_lookUpClass("MTLIGAccelDevice")) return;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        if (!enabled()) return;
+        SEL sync = @selector(newLibraryWithSource:options:error:);
+        SEL async = @selector(newLibraryWithSource:options:completionHandler:);
+        Method a = class_getInstanceMethod(dev,sync), b = class_getInstanceMethod(dev,async);
+        if (!a || !b) return;
+        originalCompile = (Compile)method_getImplementation(a);
+        originalCompileAsync = (CompileAsync)method_getImplementation(b);
+        class_replaceMethod(dev,sync,(IMP)compile,method_getTypeEncoding(a));
+        class_replaceMethod(dev,async,(IMP)compileAsync,method_getTypeEncoding(b));
+    });
+}
+#else
+__attribute__((constructor)) static void installCubeBridge() {
+    @autoreleasepool {
+        if (!enabled()) return;
+        id<MTLDevice> target = nil;
+        for (id<MTLDevice> device in MTLCopyAllDevices()) {
+            if (!xepci::lookup(device.registryID).matches()) continue;
+            if (target) return;
+            target = device;
+        }
+        if (target) installForDevice(target);
+    }
+}
+#endif
 #ifdef XE_CUBE_OBSERVE
 __attribute__((destructor)) static void finishCubeTrial() {
     fprintf(stderr,"cube reflections=%u writers=%u aliases=%u binds=%u\n",xeCubeReflections,xeCubeWriters,xeCubeViews,xeCubeBinds);

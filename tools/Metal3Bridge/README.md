@@ -15,7 +15,7 @@ The tests below target the Intel GPU. [Dual-GPU enumeration](../../machines/z690
 | [小块读回 / Readback](Readback/) | 8 KiB 直读 324.605 → 260.394 µs。应用显式调用，四槽复用。 Explicit calls with four idle slots. |
 | [资源检查 / Metal checks](Checks/) | 257 张纹理无 ID 冲突，同地址 2 次包装、12 次读取正确。直接与间接绘制各 256 像素匹配。 Stable texture IDs, 12 shared reads and two pixel checks passed. |
 | [绘制范围 / Draw range](DrawRange/) | 14 组计算通过，包含空范围和溢出。只生成参数，不提交原生 ICB。 All 14 compute cases passed. No native ICB submission. |
-| [立方体纹理写入 / Cube view writes](CubeWrite/) | 保留 8 层天空反射，核显背光面恢复。 Per-process fix for compute writes to nonzero cube faces. |
+| [立方体纹理写入 / Cube view writes](CubeWrite/) | 系统桥按需生效，保留 8 层天空反射。 Tested in the host bridge and as an optional library. |
 | [XePlay Direct](../XePlay/) | Wine 11.23 与 DXMT 0.81 独立副本。 Separate runtime with a D3D11 window and offscreen tests. |
 | [相机复位 / Reference scenes](Scenes/) | Blender 和 Godot 的 Apple Silicon 对照。 Apple silicon reference only. |
 
