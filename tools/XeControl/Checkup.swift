@@ -135,6 +135,16 @@ struct GPUHistory: Sendable, Equatable {
     let createdDay: Int
     let createdHour: Int
     let createdWeek: Int
+    // Display only. Keep the rolling hold independent of reboot and never
+    // treat a modification to an older file as a new incident.
+    let createdSinceBoot: Int?
+    private static func bootTime() -> Date? {
+        var tv = timeval()
+        var n = MemoryLayout<timeval>.size
+        guard sysctlbyname("kern.boottime", &tv, &n, nil, 0) == 0,
+              n == MemoryLayout<timeval>.size, (0..<1_000_000).contains(tv.tv_usec) else { return nil }
+        return Date(timeIntervalSince1970:Double(tv.tv_sec) + Double(tv.tv_usec) / 1e6)
+    }
     let buckets: [Int] // Created in 0–1, 1–6, 6–24, 24–72 and 72–168 hours.
     var rewrittenDay: Int { day - createdDay }
     var blocked: Bool { hold || day > 0 }
@@ -153,13 +163,16 @@ struct GPUHistory: Sendable, Equatable {
     }
 
     func recentSummary(_ l: Lang) -> String {
+        let since = createdSinceBoot.map { count in
+            l.t("本次启动以来新建 \(count) 份 GPU 报告。","\(count) GPU reports created since startup. ")
+        } ?? ""
         guard let m=latestMinutes else {
-            return l.t("近 24 小时未发现新建或更新的 GPU 报告。","No GPU reports created or updated in 24h.")
+            return since + l.t("近 24 小时未发现新建或更新的 GPU 报告。","No GPU reports created or updated in 24h.")
         }
         let age = m < 1 ? l.t("不到 1 分钟","under 1 min") : l.t("约 \(m) 分钟","~\(m) min")
         let summary = l.t("24 小时内新建 \(createdDay) 份，旧报告更新 \(rewrittenDay) 份。最近的文件变动距今\(age)。",
                           "In 24h, \(createdDay) created and \(rewrittenDay) older reports updated. Latest file change \(age) ago.")
-        return summary + (rewrittenDay == 0 ? "" : l.t("旧报告更新不代表再次重启。"," Updates alone do not establish another reset."))
+        return since + summary + (rewrittenDay == 0 ? "" : l.t("旧报告更新不代表再次重启。"," Updates alone do not establish another reset."))
     }
     func timeline(_ l:Lang) -> String {
         l.t("现有报告按创建时间统计。1 小时内 \(createdHour) 份，24 小时内 \(createdDay) 份，7 天内 \(createdWeek) 份。文件时间可能与故障时间不同。保护按创建和修改中较晚的时间计算。",
@@ -186,7 +199,12 @@ struct GPUHistory: Sendable, Equatable {
     init(dates: [Date], now: Date, hold: Bool = false) {
         self.init(files:dates.filter { $0<=now }.map { ($0,$0) },now:now,hold:hold)
     }
-    private init(files:[(Date,Date)],now:Date,hold:Bool) {
+    private init(files:[(Date,Date)],now:Date,hold:Bool,boot:Date? = nil) {
+        if let boot, boot.timeIntervalSince1970 > 0, boot <= now {
+            createdSinceBoot = files.reduce(0) { $0 + ($1.0 >= boot ? 1 : 0) }
+        } else {
+            createdSinceBoot = nil
+        }
         self.hold = hold
         let ages = files.map { now.timeIntervalSince(max($0.0,$0.1)) }
         let created = files.map { now.timeIntervalSince($0.0) }
@@ -204,10 +222,10 @@ struct GPUHistory: Sendable, Equatable {
         createdWeek=grouped.reduce(0,+)
     }
 
-    static func measured(_ files:[(Date,Date)],now:Date,hold:Bool) -> Self? {
+    static func measured(_ files:[(Date,Date)],now:Date,hold:Bool,boot:Date? = nil) -> Self? {
         func valid(_ d:Date)->Bool { d.timeIntervalSince1970>0 && d<=now }
         guard now.timeIntervalSince1970.isFinite, files.allSatisfy({valid($0.0) && valid($0.1)}) else {return nil}
-        return Self(files:files,now:now,hold:hold)
+        return Self(files:files,now:now,hold:hold,boot:boot)
     }
     private struct Stamp:Equatable {
         let volume:dev_t
@@ -234,7 +252,7 @@ struct GPUHistory: Sendable, Equatable {
     }
     static func scan(_ folder:URL,between:()->Void) -> Self? {
         guard let files=validatedDates(at:folder,between:between,include:{_,_ in true}) else {return nil}
-        return measured(files,now:Date(),hold:hasHold())
+        return measured(files,now:Date(),hold:hasHold(),boot:bootTime())
     }
     // The separate engineering preflight may classify historical files.
     // Validate even excluded reports and re-stat everything after classification.

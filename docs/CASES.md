@@ -36,6 +36,22 @@
 
 [逐轮数据](../tools/Metal3Bridge/evidence/truck-town.csv)按实际渲染卡配对，末两行复用之前的独显参照。白天选 MiniVan，关闭垂直同步，固定模拟步长 1/60 秒。预热 60 帧后加速 140 帧、制动 40 帧，每 60 帧换视角。用 `frame_post_draw` 间的墙钟时间计量引擎绘制，实际显示帧率未测。计时结束后按俯视、车外、车内顺序每隔 6 帧读回一张图。每对共 1,555,200 像素，`pixels_over_8` 统计任一 RGB 通道绝对差大于 8 的像素。结果限此 Vulkan 演示，原生 Metal、切到其他应用再切回和商业游戏仍需[独立实测](https://github.com/Audrey-cn/MacField/issues/new?template=game-compatibility.yml)。
 
+### Z690 双卡上的浏览器和剪辑实测
+
+在 UHD 770 + RX 5700 XT、25G342 上，Chrome 切回本地 H.264 视频后收到新画面，111 帧中丢 0 帧。Safari 此前单独测过切回，181 帧中丢 9 帧。本轮两个浏览器均完成 45 帧 WebGL2 与上下文恢复，WebGPU 重建设备前后都回读到 `[11,22,33,44]`。Chrome 的 WebGL2 报告 Intel，Safari 只报告 Apple GPU。两个浏览器的首个 WebGPU 适配器均报告 AMD，不能据此认定核显单卡通过。
+
+[剪辑对照](../scripts/ws04_edit.py)生成两段原创 1080p24 ProRes 422 素材，裁剪、叠化后导出 60 帧。Blender 4.2.5 重开工程后首、中、末三个预览逐像素一致。FCPXML 另存硬切版本，尚未在 Final Cut Pro 或 Resolve 验证。
+
+以下是独立复核命令，只适用于允许测试的稳定系统。出现停测标记、重置、黑屏或卡死就停止。体检不会自行打开浏览器或运行剪辑任务。
+
+```sh
+python3 -B scripts/ws04_edit.py ./edit-check --blender /Applications/Blender.app/Contents/MacOS/Blender
+python3 -B scripts/ws03_browser_acceptance.py --browser chrome --video ./sample-h264.mp4 --out ./chrome-check.json
+python3 -B scripts/ws03_browser_acceptance.py --browser safari --graphics-only --out ./safari-check.json
+```
+
+需要 macOS、Xcode 命令行工具和 Blender。选用新目录和新报告名。Chrome 使用临时配置，可用 `--chrome-app` 指定位置。视频切换请用足够长的本地 H.264 测试片，建议至少 10 秒。Safari 图形测试需先退出 Safari，结束后自行关闭页面。另测 Safari 视频可将 `--graphics-only` 换成 `--video 文件.mp4`，按提示手动切换。报告与工程保存在本地，FCPXML 包含本机素材路径。
+
 <a id="z690-hold"></a>
 
 ### Z690 的投屏发送限制

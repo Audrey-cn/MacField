@@ -1,6 +1,6 @@
 # 媒体组件与固件只读核对
 
-先停止相关负载，保留已有保护。若已安装 XeControl，运行 `xecontrol media --json`。检查 `protection.hold`、`protection.resets24h` 和 `testingPaused`。账户或全机停测标记、近期 GPU 重启、读取失败都可能触发暂停。缺少计数按未知处理。按故障时间比对已有报告，区分本次新增和历史记录。
+先停止相关负载，保留已有保护。若已安装 XeControl，运行 `xecontrol media --json`。检查 `protection.hold`、`protection.resets24h` 和 `testingPaused`。账户或全机停测标记、近期 GPU 重启、读取失败都可能触发暂停。缺少计数按未知处理。XeControl 一键体检按文件创建时间显示本次开机以来的新报告数。旧报告被更新仍计入 24 小时保护，重启不会清除保护。无法读取开机时间时省略本次开机统计。按故障时间比对已有报告，区分本次新增和历史记录。
 
 1. 对照已加载驱动与固件状态。分别记录系统 VA 包、应用 Helpers 和用户工具目录的库版本。检查 `appSource` 确认实际检查了哪份应用。
 2. 对可信本地文件用 `otool -L "$wrapper"` 查看声明依赖，用 `nm -gU "$library"` 核对导出。遇到 `@loader_path` 时从加载方所在目录解析。缺文件或符号信息不足时保留未知。
