@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Local XePlay Direct installer and launcher for Intel macOS."""
+import ctypes
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+NAME = "XePlay Direct"
+MARKER = "XePlay-Direct-v1\n"
+UNIX = "x86_64-unix"
+WINDOWS = "x86_64-windows"
+USAGE = "xeplay status | mode direct|off | run /absolute/game.exe | rollback"
+
+
+def supported():
+    return (os.geteuid() != 0 and platform.machine() == "x86_64"
+            and subprocess.check_output(
+                ["/usr/bin/sw_vers", "-buildVersion"], text=True).strip() == "25G342")
+
+
+def directory(path):
+    if not path.is_absolute() or not path.is_dir() or path.resolve() != path:
+        raise ValueError("Expected a real absolute directory")
+    return path
+
+
+def regular(path):
+    directory(path.parent)
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Expected a regular file")
+    return path
+
+
+def move_new(source, target):
+    # macOS RENAME_EXCL rejects even an empty directory created concurrently.
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.renamex_np(os.fsencode(source), os.fsencode(target), 4):
+        raise OSError(ctypes.get_errno(), "Unable to move installation")
+
+
+def install(base, args):
+    if len(args) != 3:
+        raise ValueError("install.sh /wine /dxmt /build")
+    if os.path.lexists(base):
+        raise ValueError("Installation already exists")
+    wine, dxmt, build = (directory(Path(arg)) for arg in args)
+    if any(base.is_relative_to(root) for root in (wine, dxmt, build)):
+        raise ValueError("Installation overlaps input")
+    for name in ("wine", "wineserver"):
+        binary = wine / "bin" / name
+        if not binary.is_file() or not os.access(binary, os.X_OK):
+            raise ValueError("Missing Wine executable")
+    modules = {
+        UNIX + "/winemac.so": build / "winemac.so",
+        UNIX + "/winemetal.so": build / "winemetal.so",
+        UNIX + "/dxmt-airconv.so": dxmt / UNIX / "winemetal.so",
+        **{WINDOWS + "/" + name: dxmt / WINDOWS / name
+           for name in ("dxgi.dll", "d3d11.dll", "winemetal.dll")},
+    }
+    for source in modules.values():
+        regular(source)
+    for path in wine.rglob("*"):
+        if path.relative_to(wine).as_posix() in {"lib/wine/" + name for name in modules}:
+            continue
+        if path.is_symlink() and (os.path.isabs(os.readlink(path))
+                                  or not path.resolve().is_relative_to(wine)):
+            raise ValueError("Wine link points outside its tree")
+    for folder in (UNIX, WINDOWS):
+        directory(wine / "lib/wine" / folder)
+
+    stage = Path(tempfile.mkdtemp(prefix=".xeplay-direct-", dir=base.parent))
+    try:
+        shutil.copytree(wine, stage / "wine", symlinks=True)
+        for relative, source in modules.items():
+            target = stage / "wine/lib/wine" / relative
+            directory(target.parent)
+            # Unlink the copied entry itself, including dangling links.
+            target.unlink(missing_ok=True)
+            shutil.copyfile(source, target)
+        for name in ("Logs", "home", "tmp", "prefix"):
+            (stage / name).mkdir()
+        shutil.copy2(__file__, stage / "xeplay")
+        (stage / "mode").write_text("direct\n")
+        (stage / ".xeplay-install").write_text(MARKER)
+        move_new(stage, base)
+    except BaseException:
+        shutil.rmtree(stage)
+        raise
+    print("direct")
+    return 0
+
+
+def graphics_access():
+    # Same session flag that Wine 11.23's macdrv checks during initialization.
+    try:
+        security = ctypes.CDLL("/System/Library/Frameworks/Security.framework/Security")
+        attributes = ctypes.c_uint32()
+        if security.SessionGetInfo(ctypes.c_uint32(-1), None, ctypes.byref(attributes)) == 0:
+            return bool(attributes.value & 0x0010)
+    except (OSError, AttributeError):
+        pass
+    return None
+
+
+def report_ids():
+    try:
+        with os.scandir("/Library/Logs/DiagnosticReports") as entries:
+            reports = [entry.stat(follow_symlinks=False) for entry in entries
+                       if entry.name.endswith(".gpuRestart")]
+        return {(report.st_dev, report.st_ino) for report in reports}
+    except OSError:
+        return None
+
+
+def record(log, session):
+    temp = log / ".session"
+    temp.write_text(json.dumps(session) + "\n")
+    temp.replace(log / "session.json")
+
+
+def launch(base, game):
+    logs = directory(base / "Logs")
+    log = Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-direct-run."),
+                                dir=logs))
+    print(log, flush=True)
+    session = dict(schema=1, mode="direct", action="run", stage="platform",
+                   startedAt=int(time.time()), endedAt=None, exitCode=None,
+                   gpuRestartDelta=None)
+    before = report_ids()
+    result = 78
+    try:
+        record(log, session)
+        if not supported():
+            return result
+        session["stage"] = "game"
+        session["graphicsAccess"] = graphics_access()
+        if session["graphicsAccess"] is False:
+            print("No graphics access. For windowed games use XePlay Direct.app "
+                  "in your logged-in desktop session.", file=sys.stderr)
+        wine = directory(base / "wine/bin")
+        env = dict(HOME=str(directory(base / "home")),
+                   TMPDIR=str(directory(base / "tmp")) + "/",
+                   PATH=f"{wine}:/usr/bin:/bin",
+                   WINEPREFIX=str(directory(base / "prefix")), WINEARCH="win64",
+                   WINEDEBUG="-all,err+all",
+                   WINEDLLOVERRIDES="mscoree,mshtml=;d3d11,dxgi,winemetal=b",
+                   DXMT_LOG_PATH=str(log), DXMT_LOG_LEVEL="info",
+                   DXMT_USE_DEFAULT_METAL_CACHE="1", XE_DXMT_DAILY="1",
+                   XE_DXMT_INTEL_ONLY="1")
+        with (log / "window.out").open("wb") as out, (log / "window.err").open("wb") as err:
+            for stage, command in (("wine", [wine / "wine", game]),
+                                   ("wineserver", [wine / "wineserver", "-w"])):
+                result = 78
+                session["stage"] = stage
+                record(log, session)
+                code = subprocess.call(command, env=env, cwd=game.parent,
+                                       stdout=out, stderr=err)
+                result = code if code >= 0 else 128 - code
+                if result:
+                    return result
+        session["stage"] = "complete"
+        return result
+    except KeyboardInterrupt:
+        result = 130
+        return result
+    finally:
+        after = report_ids()
+        if before is not None and after is not None:
+            session["gpuRestartDelta"] = len(after - before)
+        session.update(endedAt=max(session["startedAt"], int(time.time())), exitCode=result)
+        record(log, session)
+        (log / "window.rc").write_text(f"{result}\n")
+
+
+def main(args):
+    os.umask(0o077)
+    home = directory(Path(os.environ["HOME"]))
+    parent = home / "Library/Application Support"
+    base = parent / NAME
+    if args[:1] == ["--install"]:
+        if not supported():
+            return 78
+        for folder in (home / "Library", parent):
+            folder.mkdir(exist_ok=True)
+            directory(folder)
+        return install(base, args[1:])
+    if args not in (["status"], ["rollback"], ["mode", "direct"], ["mode", "off"]):
+        if len(args) != 2 or args[0] != "run":
+            return 64
+    if args[0] == "run":
+        game = Path(args[1])
+        if not game.is_absolute() or game.suffix.lower() != ".exe" or not game.is_file():
+            return 64
+    directory(base)
+    if (regular(base / ".xeplay-install").read_text() != MARKER
+            or not os.path.samefile(__file__, regular(base / "xeplay"))):
+        return 78
+    lock = base / ".running"
+    if args[0] != "status":
+        try:
+            lock.mkdir()
+        except FileExistsError:
+            return 75
+    try:
+        if args[0] == "rollback":
+            print("Type ROLLBACK to move XePlay Direct and its prefix to a backup.")
+            if sys.stdin.readline().strip() != "ROLLBACK":
+                return 0
+            backups = parent / (NAME + "-Backups")
+            backups.mkdir(exist_ok=True)
+            directory(backups)
+            saved = Path(tempfile.mkdtemp(prefix="backup-", dir=backups)) / NAME
+            move_new(base, saved)
+            lock = saved / ".running"
+            print(saved)
+            return 0
+        mode = regular(base / "mode")
+        if args[0] == "mode":
+            pending = lock / "mode"
+            pending.write_text(args[1] + "\n")
+            pending.replace(mode)
+        value = mode.read_text().strip()
+        if value not in ("direct", "off"):
+            return 78
+        print(value, flush=True)
+        if args[0] != "run":
+            return 0
+        return launch(base, game) if value == "direct" else 69
+    finally:
+        if args[0] != "status":
+            lock.rmdir()
+
+
+if __name__ == "__main__":
+    try:
+        rc = main(sys.argv[1:])
+    except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"XePlay Direct: {error}", file=sys.stderr)
+        rc = 78
+    if rc == 64:
+        print(USAGE, file=sys.stderr)
+    sys.exit(rc)

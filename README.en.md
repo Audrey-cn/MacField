@@ -38,7 +38,7 @@ Most Hackintosh repositories drop a single-motherboard EFI dump and stop there. 
 | :---: | :--- | :--- | :--- |
 | **1** | 13th Gen desktop UHD 770 only shown in VM passthrough; dual-GPU HDMI hotplug corrupts Intel scanout | **Bare-metal Z690 + i9-13900 Dual-GPU Metal 3** (UHD 770 `11.5 GiB` + RX 5700 XT `8 GB`); diagnosed headless hotplug `Tile-X` mismatch and fixed with `AAPL,GfxYTile` for **zero-artifact bidirectional HDMI hotplug**, plus dual-screen native 2× HiDPI (`2560×1440` + `1920×1200`) | [Dual-GPU](docs/DUAL-GPU.md) · [Displays](docs/XE-DISPLAY-MODES.md#dual) |
 | **2** | Intel Gen12 Metal 3 hits `IGC status 8` and crashes Blender / Godot on Tahoe | **System-level Metal 3 + MSL 3.0–3.2 Lowering**: matched M1 Max native MSL 3.2 **5,920 / 5,920 bytes identically** under matched 8-lane reduction; **Blender 4.2.5 EEVEE Next 70/70 pipelines compiled & rendered** (all 192 shadow dispatches at full `32×32`); **Godot 4.3 `Mobile` & `Forward+`** byte-exact across relaunches | [Metal3Bridge](tools/Metal3Bridge/README.md#native) |
-| **3** | Enabling Gen12 `CCS_E` boosts gradients but regresses random-noise copy throughput | **Per-texture pre-allocation sampling `CCS_E` policy**: 4096² gradient copies hit **`63.65 GB/s` (`+54.6%`)** while random noise recovers from `39.70` to **`41.42 GB/s`** (matching disabled CCS at `41.34 GB/s`) | [Texture Policy](tools/Metal3Bridge/README.md#textures) |
+| **3** | Enabling Gen12 `CCS_E` boosts gradients but regresses random-noise copy throughput | **Per-texture pre-allocation sampling `CCS_E` policy**: 4096² gradient copies hit **`63.65 GB/s` (`+54.6%`)** while random noise recovers from `39.70` to **`41.42 GB/s`** (near the `41.34 GB/s` disabled baseline on the earlier experimental allocator) | [Texture Policy](tools/Metal3Bridge/README.md#textures) |
 | **4** | 12th–14th Gen hybrid scheduling relies on static topology hacks; no native per-watt Intel power clamping | **Intel HFI Hardware-Feedback Scheduling + Kernel `MSR 0x610` Power Limits**: active-window busy rate **`62.4%` P-core vs `0.53%` E-core**; 45 W clamp holds **`44.95 W`** under 32-thread load; UHD 770 shared budget scaled to **`11.5 GiB`** with **`0 B`** net growth across the final 10,800 of 43,200 offscreen frames | [HFI & Power](docs/HFI-REVIEW.md#power) · [VRAM](docs/VRAM-PRESSURE.md) |
 | **5** | Headless/panel-removed laptops stall 38s on boot; identical audio kext versions fail silently | **Cross-generation field playbooks**: CF-SV1 (11th Gen) skips ~630 panel timeouts (**`38 s → 16 s`** USB-C boot); CF-SV9 (10th Gen) achieves **4.1% drain over 14h lid-closed sleep / 2.47 s wake**; unified symptom-first recovery playbook | [CF-SV1](machines/cf-sv1-tgl/) · [CF-SV9](machines/cf-sv9-icl/) · [Playbook](docs/TROUBLESHOOTING-PLAYBOOK.md) |
 | **6** | Debugging Hackintosh issues requires guesswork; cross-Mac continuity is restricted | **Native `XeControl` + AI-Ready Diagnostic Loop**: offline `macfield.py` audits EFIs and boot stages before desktop; 1-click redacted diagnostic ZIP for any AI Agent; **cross-Apple-ID LAN extended display**, per-display HiDPI, and 6-second dim-screen recovery | [XeControl Beta 1](#tool) · [Agent Workflow](#agent) |
@@ -65,7 +65,7 @@ Most Hackintosh repositories drop a single-motherboard EFI dump and stop there. 
         <img src="docs/media/texture-policy-en.png" width="100%" alt="UHD 770 4096x4096 per-texture CCS_E throughput" />
       </a><br />
       <strong>⚡ Per-Texture <code>CCS_E</code> Policy (4096² Private Textures)</strong><br />
-      <sub>Gradient <code>63.65 GB/s (+54.6%)</code> · Noise <code>41.42 GB/s</code> zero regression · <a href="tools/Metal3Bridge/README.md#textures">Method</a></sub>
+      <sub>Gradient <code>63.65 GB/s (+54.6%)</code> · Noise <code>41.42 GB/s</code> · earlier allocator · <a href="tools/Metal3Bridge/README.md#textures">Method</a></sub>
     </td>
   </tr>
 </table>
@@ -74,6 +74,8 @@ Most Hackintosh repositories drop a single-motherboard EFI dump and stop there. 
 | :--- | :--- | :--- |
 | **Blender 4.2.5 · EEVEE Next** | Fixed material atomic compile failure: **70/70 pipelines compiled & rendered**; fixed 192 shadow dispatches back to full `32×32` threadgroups | [Metal3Bridge#blender](tools/Metal3Bridge/README.md#blender) |
 | **Godot 4.3 · 3D PBR Scene** | Fixed compute PSO fallback & Metal 3.1 `attributeStride` bridge; `Mobile` & `Forward+` render byte-identically across relaunches | [Metal3Bridge#apps](tools/Metal3Bridge/README.md#apps) |
+| **XePlay Direct · D3D11** | All 61,440 sampled pixels matched. Eight GPU-driven frames matched the reference. Separate install and rollback | [Source and hardware images](tools/XePlay/) |
+| **Metal readback** | Median 8 KiB direct latency fell 19.78%. No gain on staged or large copies | [Code and 276 frames](tools/Metal3Bridge/Readback/) |
 | **llama.cpp · Qwen2.5-0.5B Q4_K_M** | **25/25 layers** offloaded to UHD 770 (`56.72` prefill / `30.18` gen tok/s; CPU on same rig hits `135.66` / `72.01` tok/s — **CPU is faster for text generation**); matched float reference **24/24 & 128/128** token IDs | [Inference Notes](tools/Metal3Bridge/README.md#inference) |
 
 > Note: These are isolated Z690 macOS 26 hardware experiments; installing XeControl Beta does not automatically enable experimental drivers.

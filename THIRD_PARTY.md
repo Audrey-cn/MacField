@@ -8,6 +8,12 @@ MacField’s original code and documentation retain the root [MIT license](LICEN
 
 The [CF-SV9 license list](machines/cf-sv9-icl/licenses/sv9/LICENSES.md) limits MITNC-1.0 to separable original prose and code owned by Audrey-cn in the listed files. Prior MIT grants remain in force. Both SV9 archives use sanitized identity placeholders and include notices under `NOTICE/sv9/`.
 
+## 图形工具 / Graphics tools
+
+- [XePlay Compatibility](tools/XePlay/Compatibility/) · [LGPL-2.1-or-later](tools/XePlay/Compatibility/COPYING.LIB). [Wine 11.23](https://github.com/wine-mirror/wine/blob/wine-11.23/LICENSE) © 1993–2026 the Wine project authors. [DXMT v0.81](https://github.com/3Shain/dxmt/blob/v0.81/LICENSE) © 2023–2026 Feifan He for CodeWeavers. Source adaptations only. Supply the original sources and runtimes locally and retain their upstream notices.
+- [Metal checks](tools/Metal3Bridge/Checks/), [DrawRange](tools/Metal3Bridge/DrawRange/) and [timing.mm](tools/Metal3Bridge/Readback/timing.mm) · [GPL-2.0-or-later](tools/Metal3Bridge/Checks/COPYING) as marked. The app-side Readback library is MIT.
+- [游戏测量 / Game measurements](tools/XePlay/Measurements/) 使用 [C-SDL-Snake](https://github.com/nullstare/C-SDL-Snake) 与 [SDL](https://github.com/libsdl-org/SDL)。仅收录测量结果。No third-party game code, artwork or executables are distributed here.
+
 ## 驱动与启动组件 / Drivers and boot components
 
 [源码与许可索引](machines/cf-sv9-icl/research/src/README.md) 记录 IntelSSTDMIC、itlwm、Lilu 和 MacKernelSDK 的源码快照、版本参考及许可。四个发布包均附 `NOTICE/IntelSSTDMIC/` 和 `NOTICE/itlwm/`，后者含 Wi-Fi 固件声明。源码树省略独立固件和私钥。

@@ -1,0 +1,93 @@
+{
+  "target": "Core i9-13900 / UHD 770 / macOS 26 (25G342)",
+  "workload": "C-SDL-Snake, SDL2 2.32.10, D3D11, DXMT 0.81, Wine 11.23, 768x768",
+  "timing": {
+    "order": [
+      "direct1",
+      "icb1",
+      "icb2",
+      "direct2"
+    ],
+    "runs": {
+      "direct1": {
+        "frames": 795,
+        "positive_presented": 795,
+        "zero_presented": 0,
+        "missing_timing": 0,
+        "icb_init_us": null
+      },
+      "icb1": {
+        "frames": 783,
+        "positive_presented": 781,
+        "zero_presented": 2,
+        "missing_timing": 0,
+        "icb_init_us": 578728
+      },
+      "icb2": {
+        "frames": 774,
+        "positive_presented": 772,
+        "zero_presented": 2,
+        "missing_timing": 0,
+        "icb_init_us": 877914
+      },
+      "direct2": {
+        "frames": 805,
+        "positive_presented": 804,
+        "zero_presented": 1,
+        "missing_timing": 0,
+        "icb_init_us": null
+      }
+    },
+    "pairs": [
+      {
+        "round": 1,
+        "direct": {
+          "samples": 689,
+          "p95_ms": 37.203316,
+          "p99_ms": 48.467099,
+          "elapsed_ms": 14340.989408,
+          "over_25ms": 198
+        },
+        "icb": {
+          "samples": 689,
+          "p95_ms": 35.703606,
+          "p99_ms": 48.487508,
+          "elapsed_ms": 14498.482255,
+          "over_25ms": 206
+        }
+      },
+      {
+        "round": 2,
+        "direct": {
+          "samples": 659,
+          "p95_ms": 39.03401,
+          "p99_ms": 48.500418,
+          "elapsed_ms": 13565.295067,
+          "over_25ms": 189
+        },
+        "icb": {
+          "samples": 659,
+          "p95_ms": 39.93479,
+          "p99_ms": 48.502571,
+          "elapsed_ms": 13998.469664,
+          "over_25ms": 207
+        }
+      }
+    ]
+  },
+  "capture": {
+    "direct": {
+      "game_rgba": 17,
+      "visible_presented": 8,
+      "zero_presented": 1,
+      "compared_pixels": 0
+    },
+    "icb": {
+      "game_rgba": 18,
+      "visible_presented": 9,
+      "zero_presented": 0,
+      "compared_pixels": 5308416,
+      "mismatched_pixels": 0
+    }
+  }
+}

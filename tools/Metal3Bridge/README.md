@@ -8,6 +8,18 @@
 
 The tests below target the Intel GPU. [Dual-GPU enumeration](../../machines/z690-13900-rpl/README.en.md) was a separate check. This directory contains device identification and Studio source. Some experiments required additional driver or application changes outside the public tree and XeControl Beta.
 
+## 应用接入 / Application code
+
+| 模块 / Source | 25G342 · UHD 770 |
+| --- | --- |
+| [小块读回 / Readback](Readback/) | 8 KiB 直读 324.605 → 260.394 µs。应用显式调用，四槽复用。 Explicit calls with four idle slots. |
+| [资源检查 / Metal checks](Checks/) | 257 张纹理无 ID 冲突，同地址 2 次包装、12 次读取正确。直接与间接绘制各 256 像素匹配。 Stable texture IDs, 12 shared reads and two pixel checks passed. |
+| [绘制范围 / Draw range](DrawRange/) | 14 组计算通过，包含空范围和溢出。只生成参数，不提交原生 ICB。 All 14 compute cases passed. No native ICB submission. |
+| [XePlay Direct](../XePlay/) | Wine 11.23 与 DXMT 0.81 独立副本。 Separate runtime with a D3D11 window and offscreen tests. |
+| [相机复位 / Reference scenes](Scenes/) | Blender 和 Godot 的 Apple Silicon 对照。 Apple silicon reference only. |
+
+[故障记录分析 / Reading existing GPU reports](../../docs/TROUBLESHOOTING-PLAYBOOK.md#gpu-reports) · [按设备确认限制 / Hardware limits](../../docs/CASES.md#z690-hold)
+
 ## 离线核对 · Check the numbers offline
 
 在仓库根目录运行。只需 Python 3.9+，不读取你的 EFI、模型或 GPU。
@@ -100,6 +112,10 @@ The +0.2% on noise is within run-to-run variation. Every measurement used the sa
 
 <details>
 <summary>如何选择、复测和退回默认策略 · Selection, reproduction and rollback</summary>
+
+**当前限制 / Current limit**　下列 CCS_E 数据来自旧实验分配器。它写入的进程级开关也由其他渲染线程读取，单独锁住分配操作无法覆盖这些读取。日用系统已移除该写入。请勿据此推算当前系统的压缩收益。
+
+These CCS_E measurements used an earlier allocator. Other rendering threads also read its process-wide flag outside the allocation lock. The current daily driver no longer writes that flag. These rates apply only to the measured allocator.
 
 **适用范围**　实验用的 A780 分配器会把允许创建像素格式视图的目标排除在 CCS 优化之外。普通 Metal 描述符不包含将来写入的像素，所以无法仅凭尺寸和格式判断内容。调用方若已有 CPU 可读的 BGRA8 源，可在创建一对私有目标前交给 `xe_copy::descriptor`。它抽查 256 处邻域，要求横纵两个方向的多通道变化都足够大，同时检查色阶分布。只有符合条件的高噪声图才增加 `MTLTextureUsagePixelFormatView`，图像本身不变。这是针对该实验分配器的选择，Metal 没有承诺所有 GPU 都会这样处理。
 
