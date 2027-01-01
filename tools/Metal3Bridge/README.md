@@ -12,6 +12,7 @@ The tests below target the Intel GPU. [Dual-GPU enumeration](../../machines/z690
 
 | 模块 / Source | 25G342 · UHD 770 |
 | --- | --- |
+| [4K 批量导出 / Batch export](Readback/) | Blender 六帧调色与 PNG 导出 2.27 → 1.50 秒。Six frames, excluding Blender rendering. |
 | [小块读回 / Readback](Readback/) | 8 KiB 直读 324.605 → 260.394 µs。应用显式调用，四槽复用。 Explicit calls with four idle slots. |
 | [资源检查 / Metal checks](Checks/) | 257 张纹理无 ID 冲突，同地址 2 次包装、12 次读取正确。直接与间接绘制各 256 像素匹配。 Stable texture IDs, 12 shared reads and two pixel checks passed. |
 | [绘制范围 / Draw range](DrawRange/) | 14 组计算通过，包含空范围和溢出。只生成参数，不提交原生 ICB。 All 14 compute cases passed. No native ICB submission. |
@@ -26,6 +27,10 @@ The tests below target the Intel GPU. [Dual-GPU enumeration](../../machines/z690
 [Studio](Studio/Frame.mm) 在 UHD 770 8086:A780 rev 04 上对至少 1920 × 1080 个像素的图像直接拷贝左右矩形。两块共用一次提交，每张图单独持有自己的缓冲。3840 × 2160 下新旧旧新四组各生成 264 张，全部像素一致。剔除整图端点后每侧 524 次，生成中位数从 19.695 降至 7.936 毫秒。SwiftUI 拖动只移动遮罩。实际窗口各拖动 30 次，截图和导出相同。该计时不含上屏和 PNG 编码。
 
 On this UHD 770 the two halves of a large comparison image are copied into a single buffer owned by the published image. At 4K, 524 interior splits per version took a median of 19.695 ms before and 7.936 ms after. Window snapshots and exports matched across 30 automated drags per version. The timing excludes display and PNG encoding. Dragging uses existing previews.
+
+后续实测发现，图片释放后驱动还会复用相同的内存映射。当前主线保留原生预览，分割导出用[应用管理的内存](ImageOps/OutputBuffer.hpp)。每帧最多保留一块闲置缓冲，最后一位读者释放后才能复用。压力提醒、睡眠或关图会使缓存失效。另一次 4K 交叉测试每侧各 524 次，生成中位数从 7.916 降至 6.462 毫秒，反序复测为 7.900 → 6.421 毫秒。独立长测结束后少驻留 31.64 MiB。日用窗口导出时峰值约多一张图，关图后占用接近，未观察到切换滤镜提速。
+
+A later test found that the driver reused mappings after the images were released. Studio now keeps native preview storage and uses app-owned pages for split exports. A frame can hold one idle output after the last reader releases it. Pressure, sleep or closing the image invalidates it. In a separate comparison of 524 interior splits per version, median generation time fell from 7.916 to 6.462 ms. A reverse-order repeat measured 7.900 vs. 6.421 ms. The standalone test retained 31.64 MiB less driver memory. Windowed export peaked about one image higher, with similar footprint after close. Filter switching showed no speedup.
 
 使用源码构建的 [XeControl 一键体检](../XeControl/BETA.md)即可复核内置场景。自动化验收可在同一应用包运行 `XeControl.app/Contents/MacOS/XeControl --studio-verify`。保留已有保护，遇到重置、黑屏或卡死立即停止。
 

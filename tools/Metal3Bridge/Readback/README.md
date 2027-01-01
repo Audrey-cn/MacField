@@ -1,4 +1,38 @@
-# Metal 小块回读 / Small Metal readbacks
+# Metal 读回与批量导出 / Metal readback and batch export
+
+## 4K 图片导出与 Blender / Image export and Blender
+
+[导出程序](Export.mm)为静态图片生成新的 8 位 sRGB PNG 校样。选择 `color` 略增对比度和饱和度，或选 `mono` 输出灰度样张。最长边 8192，总计不超过 1677 万像素。保留原图，文件名要互异，已有目标不会覆盖。校样不保留 HDR、高位深、全部元数据或原色彩空间。
+
+[Export](Export.mm) creates new 8-bit sRGB PNG proofs. Use `color` for a small contrast and saturation adjustment or `mono` for grayscale. Use distinct filenames, single still images up to 8,192 pixels per side and 16,777,216 pixels total. Existing files are never overwritten. Keep the originals for HDR, bit depth, metadata and the original color space.
+
+从本目录构建。Build from this directory.
+
+```sh
+xcrun clang++ -O2 -std=c++17 -fobjc-arc -Wall -Wextra -Werror -mmacosx-version-min=14.0 \
+  Export.mm -framework Foundation -framework Metal -framework IOKit -framework CoreImage \
+  -framework CoreGraphics -framework ImageIO -o mf-export
+./mf-export auto color ./proofs ./frame-01.png ./frame-02.png
+```
+
+`auto` 在匹配的 UHD 770（8086:a780 rev 04）上把 Core Image 调色和读回放在同一个命令缓冲区。两块输出内存轮换使用，每块必须等上一张 PNG 写完才能再次写入。其余设备及 `legacy` 使用两次提交和顺序编码。`verify` 在匹配机器上逐字节对照两条路径。批量失败时会保留已完成的文件。
+
+On the matching UHD 770, `auto` combines Core Image rendering and readback in one command buffer. Two output slots let PNG encoding overlap with later frames. Each slot waits for its previous write to finish. Other devices and `legacy` use separate submissions and serial encoding. On matching hardware `verify` checks both pixel buffers byte for byte. Earlier files remain if a batch fails.
+
+[Blender 脚本](mf_blender.py)可从当前工程按帧导出 PNG，然后一次处理至多 128 张图。选择单视图 PNG、禁用合成器文件输出节点，目标目录必须是新目录。下面用 Blender 出厂场景演示。它会还原当前帧和输出设置。原图在 `originals`，校样在 `graded`。脚本不会注册常驻插件。
+
+[Blender script](mf_blender.py) renders the requested frame range to `originals` and processes groups of up to 128 files into `graded`. Use single-view PNG, no compositor File Output nodes and a new output directory. The example uses Blender’s factory scene. The script restores the current frame and output settings and does not register an add-on.
+
+```sh
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
+  --python "$PWD/mf_blender.py" -- "$PWD/mf-export" auto color "$PWD/proof-run" 1 6
+```
+
+13900 · 25G342 · Blender 4.2.5 Workbench。对同一组六张 4K 图交叉运行八批。单批从解码到最后一张 PNG 写完的中位数从 2267.264 降到 1498.170 毫秒，输出文件逐字节相同。计时包含并行编码，未计入 Blender 渲染和导出程序启动。另测 12 帧 1080p、Chrome 本地网页截图和三种边界尺寸。
+
+Across eight alternating batches of six 4K Workbench frames on this machine, median time from decode to final PNG write fell from 2267.264 to 1498.170 ms. Output files matched byte for byte. This includes overlapped encoding and excludes Blender rendering and process launch. The browser test processed an exported screenshot.
+
+## 小块读回 / Small Metal readbacks
 
 将 [Readback.mm](Readback.mm) 和 [Readback.h](Readback.h) 加入启用 ARC 的 ObjC++ 项目，保留相邻的 [PCI 识别头文件](../CompilerBridge/xe_pci.hpp)。链接 Foundation、Metal、IOKit。应用在结束渲染编码后、提交前，显式调用 `readback::texture` 或 `readback::buffer`。函数在同一个命令缓冲区内创建并结束 blit 编码器。调用者负责同步和源、目标寿命。使用无保留引用的命令时也要持有资源至完成。
 

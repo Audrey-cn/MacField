@@ -87,10 +87,13 @@ private let kinds:[UTType]=[.png,.jpeg,.heic,.tiff]
                 self.busy=false; self.issue=self.t("请另选文件名，保留打开的原图。","Choose a different name to keep the original file.");return
             }
             DispatchQueue.global(qos:.userInitiated).async {
-                let image=compare ? XeCompare(f,ratio) : f.after
-                let ok=image.flatMap(png).map { data in
-                    do { try data.write(to:url,options:.atomic);return true } catch { return false }
-                } ?? false
+                // Drain ImageIO and Metal temporaries before marking the export complete.
+                let ok=autoreleasepool {
+                    let image=compare ? XeCompare(f,ratio) : f.after
+                    return image.flatMap(png).map { data in
+                        do { try data.write(to:url,options:.atomic);return true } catch { return false }
+                    } ?? false
+                }
                 DispatchQueue.main.async {
                     self.busy=false
                     if ok {self.savedURL=url}

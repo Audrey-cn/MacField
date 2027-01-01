@@ -1,4 +1,5 @@
 import pathlib
+import platform
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,25 @@ class ReadbackBuild(unittest.TestCase):
                         "-framework", "Metal", "-framework", "IOKit",
                         "-o", str(pathlib.Path(directory) / arch),
                     ], cwd=source, check=True)
+
+    def test_export_builds_and_rejects_unknown_modes(self):
+        source = pathlib.Path(__file__).resolve().parents[1] / "tools/Metal3Bridge/Readback"
+        with tempfile.TemporaryDirectory() as directory:
+            for arch in ("x86_64", "arm64"):
+                with self.subTest(arch=arch):
+                    subprocess.run([
+                        "xcrun", "clang++", "-std=c++17", "-fobjc-arc", "-Wall", "-Wextra",
+                        "-Werror", "-mmacosx-version-min=14.0", "-arch", arch, "Export.mm",
+                        "-framework", "Foundation", "-framework", "Metal", "-framework", "IOKit",
+                        "-framework", "CoreImage", "-framework", "CoreGraphics", "-framework", "ImageIO",
+                        "-o", str(pathlib.Path(directory) / arch)
+                    ], cwd=source, check=True)
+            binary = pathlib.Path(directory) / platform.machine()
+            output = pathlib.Path(directory) / "images"
+            for args in (("invalid", "mono"), ("auto", "invalid")):
+                p = subprocess.run([binary, *args, output, "input.png"], capture_output=True)
+                self.assertEqual(p.returncode, 2)
+                self.assertFalse(output.exists())
 
 
 class ReadbackMeasurements(unittest.TestCase):
